@@ -172,6 +172,11 @@ void Search::update_pv(SearchInfo* si, const MOVE move) const
 
     value = value * (ScoreBias + phase) / ScoreDivisor;
 
+    // Sonde d'échelle (audit 10.9) : × 0,8, ramène l'éval à l'échelle de net_20a
+    constexpr int EvalScaleNum = 4;
+    constexpr int EvalScaleDen = 5;
+    value = value * EvalScaleNum / EvalScaleDen;
+
     // S'assure que l'évaluation ne se mélange pas avec les scores garantis de victoire/défaite
     value = std::clamp(value, -TBWIN_IN_X + 1, TBWIN_IN_X - 1);
 
