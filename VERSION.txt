@@ -1,3 +1,3 @@
-VERSION  = 7.53
+VERSION  = 7.54
 NET_NAME = net_25_200p.bin
 
