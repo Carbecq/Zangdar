@@ -45,13 +45,13 @@ bool verifParam(const std::string &name, int value, int min, int max, int step);
 
 
 // LMR Table (valeurs x100)
-PARAM(LMR_CaptureBase,      0, -100, 200);   // base -1.0 à +2.0
-PARAM(LMR_CaptureDivisor, 325,  200, 500);
-PARAM(LMR_QuietBase,      175,   75, 300);
-PARAM(LMR_QuietDivisor,   225,  150, 400);
+PARAM(LMR_CaptureBase,      4, -100, 200);   // base -1.0 à +2.0
+PARAM(LMR_CaptureDivisor, 324,  200, 500);
+PARAM(LMR_QuietBase,      173,   75, 300);
+PARAM(LMR_QuietDivisor,   245,  150, 400);
 
 //  LATE MOVE REDUCTION
-PARAM(LMR_HistReductionDivisor, 5000, 3000, 8000);
+PARAM(LMR_HistReductionDivisor, 5508, 3000, 8000);
 PARAM(LMR_DeeperMargin, 45, 20, 60);
 PARAM(LMR_DeeperScale, 2, -1, 5);
 PARAM(LMR_ShallowerMargin, 11, 0, 20);
@@ -60,7 +60,7 @@ PARAM(LMR_ShallowerMargin, 11, 0, 20);
 // Futility Pruning.
 PARAM(FPMargin,                  94, 50, 150);
 PARAM(FPDepth,                    8, 5, 12);
-PARAM(FPHistoryLimit,         12000, 8000, 16000);
+PARAM(FPHistoryLimit,         13814, 4000, 24000);
 PARAM(FPHistoryLimitImproving, 6000, 2000, 10000);
 
 // Static Exchange Evaluation Pruning
@@ -71,7 +71,7 @@ PARAM(SEEHistScale,     128,   64, 512);
 
 // History Pruning
 PARAM(HistoryPruningDepth,     3,   0,    6);
-PARAM(HistoryPruningScale,  4500, 2000, 6000);
+PARAM(HistoryPruningScale,  4772, 2000, 9000);
 
 //------------------------------------------------------ NMP
 //  NULL MOVE PRUNING
@@ -97,22 +97,22 @@ PARAM(SNMPMargin,              69,  50, 100);
 PARAM(SNMPCorrplexityScale,    31,   0, 128);
 
 // Correction History (constantes de Halogen)
-PARAM(PawnCorrScale,         109,   64,  256);
+PARAM(PawnCorrScale,         111,   64,  256);
 PARAM(PawnCorrMax,            62,   32,  128);
-PARAM(NonPawnCorrScale,      126,   64,  256);
+PARAM(NonPawnCorrScale,      121,   64,  256);
 PARAM(NonPawnCorrMax,         71,   32,  128);
 
 //-------------------------------------------- Bonus de l'history
 // History
-PARAM(HistoryBonusScale,    364,  128,  512);
+PARAM(HistoryBonusScale,    382,  128,  512);
 PARAM(HistoryBonusOffset,   -66, -128,  128);
-PARAM(HistoryBonusMax,     1882, 1024, 4096);
+PARAM(HistoryBonusMax,     2081, 1024, 4096);
 
-PARAM(HistoryMalusScale,    364,  128,  512);
+PARAM(HistoryMalusScale,    339,  128,  512);
 PARAM(HistoryMalusOffset,   -66, -128,  128);
-PARAM(HistoryMalusMax,     1882, 1024, 4096);
+PARAM(HistoryMalusMax,     1633, 1024, 4096);
 
-PARAM(FailLowMainHistCoef,   70,    0,  256);   // Bonus au coup adverse précédent sur fail low (constante de Clover, sur 128)
+PARAM(FailLowMainHistCoef,   71,    0,  256);   // Bonus au coup adverse précédent sur fail low (constante de Clover, sur 128)
 
 //-------------------------------------------- Autres
 
