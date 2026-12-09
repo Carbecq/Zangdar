@@ -3,7 +3,7 @@
 
 //  Classe définissant la table de transposition
 //  Voir le site de Moreland
-//  Code provenant du code Sungorus (merci à lui)
+//  Code inspiré de Sungorus, puis Stormphrax
 
 // https://www.chessprogramming.org/Node_Types
 

@@ -4,7 +4,7 @@
 /*  Wrappers SIMD portables (AVX-512 / AVX2 / SSE2 / NEON) pour l'inférence NNUE.
  *
  *      Vepi16, Vepi32 : vecteurs d'entiers 16 et 32 bits (accumulateur)
- *      Vepi8, Vps     : octets et float, couches L1 à L3 (AVX2 et AVX-512 seulement)
+ *      Vepi8, Vps     : octets et float, couches L1 à L3 (SSSE3, AVX2, AVX-512)
  *
  *  Largeur : 512 bits en AVX-512, 256 en AVX2, 128 en SSE2 et NEON.
  *  Chargements alignés : ALIGN vaut 64 (NNUE.h), ce qui convient à toutes les ISA.
@@ -449,19 +449,91 @@ inline Vepi16 SubEpi16(Vepi16 v1, Vepi16 v2) {
 //! \return Vecteur I16 écrêté entre 0 et l1q
 //-------------------------------------------------------
 inline Vepi16 Clip(Vepi16 vector, int l1q) {
-    // SSE2 n'a pas min/max epi16, mais SSE2 a _mm_min_epi16 (signé)
-    // _mm_min_epi16 et _mm_max_epi16 existent en SSE2
+    // _mm_min_epi16 et _mm_max_epi16 (signés) existent dès SSE2
     return _mm_min_epi16(_mm_max_epi16(vector, ZeroEpi16()), SetEpi16(l1q));
 }
 
+//---------------------------------------------------------------------
+//  Pipeline dense multi-couches en 128 bits : maddubs exige SSSE3 (cible sse41)
+//---------------------------------------------------------------------
+#if defined(__SSSE3__)
+
+using Vepi8 = __m128i;
+using Vps   = __m128;
+
+//! \brief  min élément par élément de 2 vecteurs I16 (sans le max(0) de Clip)
+inline Vepi16 MinEpi16(Vepi16 v1, Vepi16 v2) {
+    return _mm_min_epi16(v1, v2);
+}
+
+//! \brief  Multiplication I16 en gardant les 16 bits HAUTS du produit 32 bits (signée)
+inline Vepi16 MulhiEpi16(Vepi16 v1, Vepi16 v2) {
+    return _mm_mulhi_epi16(v1, v2);
+}
+
+//! \brief  Décalage logique à gauche de chaque I16
+inline Vepi16 SlliEpi16(Vepi16 v, int shift) {
+    return _mm_slli_epi16(v, shift);
+}
+
+//! \brief  Pack de 2 vecteurs I16 en un vecteur U8 avec saturation [0, 255].
+//! Un seul bloc de 128 bits : l'ordre des octets est conservé (packus_source = identité).
+inline Vepi8 PackusEpi16(Vepi16 v1, Vepi16 v2) {
+    return _mm_packus_epi16(v1, v2);
+}
+
+//! \brief  Construit un vecteur I32 dont tous les éléments valent num (broadcast 4 octets)
+inline Vepi32 BroadcastEpi32(int32_t num) {
+    return _mm_set1_epi32(num);
+}
+
+//! \brief  Charge 16 U8 depuis une adresse alignée
+inline Vepi8 LoadEpi8(const void* memory_address) {
+    return _mm_load_si128(reinterpret_cast<const __m128i*>(memory_address));
+}
+
+//! \brief  Stocke un vecteur U8 à une adresse alignée
+inline void StoreEpi8(void* memory_address, Vepi8 vector) {
+    _mm_store_si128(reinterpret_cast<__m128i*>(memory_address), vector);
+}
+
+//! \brief  Masque des I32 non nuls (1 bit par I32, 4 bits).
+//! Utilise cmpgt SIGNÉ : valide car les U8 packés sont ≤ 127 (garanti par FT_SHIFT)
+inline uint32_t NnzMask(Vepi8 v) {
+    return _mm_movemask_ps(_mm_castsi128_ps(_mm_cmpgt_epi32(v, _mm_setzero_si128())));
+}
+
+//! \brief  sum += dot4(u, w) par lane I32 (u = U8, w = I8) : maddubs + madd, comme en AVX2
+inline Vepi32 DpbusdEpi32(Vepi32 sum, Vepi8 u, Vepi8 w) {
+    const __m128i product16 = _mm_maddubs_epi16(u, w);
+    return _mm_add_epi32(sum, _mm_madd_epi16(product16, _mm_set1_epi16(1)));
+}
+
+//! \brief  Variante ×2 : sum += dot4(u0,w0) + dot4(u1,w1), mêmes bornes qu'en AVX2
+inline Vepi32 Dpbusdx2Epi32(Vepi32 sum, Vepi8 u0, Vepi8 w0, Vepi8 u1, Vepi8 w1) {
+    const __m128i product16a = _mm_maddubs_epi16(u0, w0);
+    const __m128i product16b = _mm_maddubs_epi16(u1, w1);
+    const __m128i product32  = _mm_madd_epi16(_mm_add_epi16(product16a, product16b), _mm_set1_epi16(1));
+    return _mm_add_epi32(sum, product32);
+}
+
+//--- Vecteurs float (couches L1→L2→L3 en float après déquantification) ---
+
+inline Vps   ZeroPs()                          { return _mm_setzero_ps(); }
+inline Vps   SetPs(float num)                  { return _mm_set1_ps(num); }
+inline Vps   LoadPs(const float* mem)          { return _mm_load_ps(mem); }
+inline void  StorePs(float* mem, Vps v)        { _mm_store_ps(mem, v); }
+inline Vps   MinPs(Vps v1, Vps v2)             { return _mm_min_ps(v1, v2); }
+inline Vps   MaxPs(Vps v1, Vps v2)             { return _mm_max_ps(v1, v2); }
+inline Vps   MulPs(Vps v1, Vps v2)             { return _mm_mul_ps(v1, v2); }
+inline Vps   AddPs(Vps v1, Vps v2)             { return _mm_add_ps(v1, v2); }
+inline Vps   CvtEpi32Ps(Vepi32 v)              { return _mm_cvtepi32_ps(v); }
+
+#endif // __SSSE3__
+
 //--------------------------------------------------------------------------------- ARM NEON
-// Advanced SIMD (NEON) : 128 bits, présent sur TOUT CPU AArch64 (pas de détection
-// runtime nécessaire, contrairement à AVX/SSE sur x86). Même largeur que le palier
-// SSE2 : 8 × I16 par vecteur. Bit-exact avec la version SSE2 (aucune saturation
-// dans l'accumulateur).
-// Types NEON DISTINCTS pour I16 (int16x8_t) et I32 (int32x4_t) — contrairement à
-// x86 où Vepi16 et Vepi32 aliasent __m128i ; le code NNUE utilise "auto" partout
-// et ne mélange jamais les deux, donc c'est transparent.
+// NEON : 128 bits, présent sur tout AArch64 ; même largeur et mêmes résultats que SSE2.
+// Vepi16 et Vepi32 y sont des types distincts (int16x8_t, int32x4_t), pas des alias.
 #elif defined(__ARM_NEON)
 
 using Vepi16 = int16x8_t;

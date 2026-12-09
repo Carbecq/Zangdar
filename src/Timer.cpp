@@ -106,9 +106,8 @@ void Timer::setup(Color color, int fullmove)
         double tr  = static_cast<double>(time_remaining);
         double inc = static_cast<double>(increment);
 
-        // CCRL 40/15
-        // note : la cadence 40 coups en 15 minutes n'ets plus utilisée de nos jours.
-        //        c'est une relique obsolète du passé.
+        // note : malgré son nom, la liste CCRL 40/15 se joue en ≈ 12 min + 8 s (incrément, pas de movestogo).
+        //        La cadence 40 coups en 15 minutes n'est plus utilisée de nos jours.
         //        Maintenant les tournois utilisent une horloge avec incrément.
         if (mtg > 0)
         {

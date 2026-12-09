@@ -271,10 +271,11 @@ void History::update_correction_history(const Board& board, int depth, int best_
 }
 
 //==================================================================
-//! \brief  Met à jour une entrée de correction history (gravity formula).
-//! Le bonus reflète la magnitude de l'écart eval_diff, pondérée par
-//! la profondeur, et borné à ±max_value/4. La gravity (entry * |change| / max_value)
-//! sature l'entrée vers ±max_value sans l'écrêter.
+//! \brief  Met à jour une entrée de correction history
+//! Le bonus suit l'écart observé, pondéré par la profondeur : une erreur d'éval vue à profondeur 10
+//!   pèse plus qu'à profondeur 2. Borné au quart du maximum : une seule position ne fixe pas l'entrée.
+//! Le terme entry × |bonus| / max_value freine l'entrée à mesure qu'elle grossit : elle tend vers
+//!   ±max_value sans le dépasser, et un écart de signe contraire la ramène d'autant plus vite qu'elle est grande.
 //! L'entrée est stockée × eval_scale : la correction appliquée reste sous correction_max.
 //! \param[in,out] entry           entrée de la table à mettre à jour
 //! \param[in]      eval_diff      écart entre score de recherche et éval statique corrigée

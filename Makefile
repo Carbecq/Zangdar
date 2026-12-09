@@ -23,7 +23,7 @@ else ifeq ($(COMP),mingw)
 endif
 
 #---------------------------------------------------
-#  Version et nom du réseau (VERSION.txt)
+#  Version et nom du réseau
 #---------------------------------------------------
 include VERSION.txt
 
@@ -88,10 +88,11 @@ HAS_BMI2     := $(if $(findstring __BMI2__,$(HOST_DEFINES)),yes)
 SLOW_PEXT    := $(if $(or $(findstring __znver1__,$(HOST_DEFINES)),$(findstring __znver2__,$(HOST_DEFINES))),yes)
 
 # Guide des cibles ARCH publiées
-#   sse2    : kernel NNUE SSE2, magics. Tout x86-64, même sans popcnt (avant 2008), et AMD K10/Phenom
+#   sse2    : kernel NNUE SSE2, magics. Tout x86-64, même sans popcnt (avant 2008), et AMD K10/Phenom.
+#              Couches L1 à L3 scalaires (pas de maddubs avant SSSE3) : ≈ 4,5 fois plus lent qu'avx2
 #   sse41   : sse2 + SSSE3, SSE4.1/4.2, popcnt (x86-64-v2) : Intel Nehalem à Ivy Bridge, AMD Bulldozer,
 #              Pentium/Celeron/Atom sans AVX2. Pas AMD K10/Phenom (SSE4a seulement : sse2).
-#              La L1 scalaire s'y vectorise : −40 % d'instructions contre sse2
+#              Couches L1 à L3 en SIMD 128 bits (maddubs, SSSE3) : ≈ 80 % de la vitesse d'avx2
 #   avx2    : kernel AVX2, magics. Le standard 2013+ (Intel Haswell+, et AMD Zen 1/2 !)
 #   bmi2    : kernel AVX2 + attaques PEXT. UNIQUEMENT Intel Haswell+ et AMD Zen 3+.
 #              PIÈGE : Zen 1/Zen 2 annoncent BMI2 mais leur pext est microcodé

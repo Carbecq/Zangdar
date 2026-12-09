@@ -278,11 +278,6 @@ bool Board::upcoming_repetition(int ply) const
                 // la répétition est après la racine, c'est bon
                 if (ply > d)
                     return true;
-
-                // Avant ou à la racine, rien n'est renvoyé : Stockfish y exige en plus
-                // une répétition déjà survenue. Le test de couleur ci-dessous est sans effet.
-                if (Move::color(piece_at( empty(from) ? dest : from)) != turn() )
-                    continue;
             }
         }
     }

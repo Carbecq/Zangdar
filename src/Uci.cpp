@@ -270,7 +270,7 @@ void Uci::run()
 
         else if (token == "yyy")
         {
-            // commande For Your Eyes Only
+            // raccourci de développement : charge les tables Syzygy locales
             std::string syzygy_path(SYZYGY);
             std::string command = "name SyzygyPath value ";
             command += syzygy_path;

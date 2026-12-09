@@ -53,6 +53,7 @@ bool Board::fast_see(const MOVE move, const int threshold) const
     // Bitboard de toutes les attaques (Blanches et Noires) de la case d'arrivée
     Bitboard all_attackersBB = all_attackers(dest, occupiedBB);
 
+    // Masque des pièces clouées (comme Stormphrax 7-8)
     // Une pièce clouée ne peut reprendre que si la case d'arrivée est sur la ligne
     // de son clouage, sinon elle exposerait son Roi. Dans 80 % des appels aucun camp
     // n'a de pièce clouée : le masque vaut ~0 et le calculer ne sert à rien.

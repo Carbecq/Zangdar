@@ -35,7 +35,7 @@ using PawnHistoryTable = I16[PAWN_HASH_SIZE][N_PIECE][N_SQUARES];
 //      captures qui n'ont pas fail high.
 //      Les valeurs de l'historique remplacent LVA dans MVV-LVA.
 //
-//      Indexée par threat_from / threat_to pour distinguer
+//      Indexée par threat_from / threat_to (idée d'Ethereal 14) pour distinguer
 //      les captures fuyant ou entrant dans une case attaquée.
 //============================================================================
 using CaptureHistory = I16[N_PIECE][2][2][N_SQUARES][N_PIECE_TYPE];     // [pièce jouée][threat from][threat to][case d'arrivée][type de pièce capturée]

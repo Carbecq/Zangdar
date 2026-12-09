@@ -177,7 +177,7 @@ int Search::aspiration_window(Board& board, Timer& timer, SearchInfo* si, int pr
         // Fail low : on élargit la fenêtre vers le bas et on réinitialise la profondeur
         if (score <= alpha)
         {
-            alpha = std::max(score - delta, -SCORE_INFINITE); // alpha/score-delta
+            alpha = std::max(score - delta, -SCORE_INFINITE);
             beta  = (alpha + beta) / 2;
             depth = iter_depth;
         }
@@ -185,7 +185,7 @@ int Search::aspiration_window(Board& board, Timer& timer, SearchInfo* si, int pr
         // Fail high : on élargit la fenêtre vers le haut et on réduit la profondeur
         else if(score >= beta)
         {
-            beta  = std::min(score + delta, SCORE_INFINITE);   // beta/score+delta
+            beta  = std::min(score + delta, SCORE_INFINITE);
             // idée de Berserk
             if (abs(score) < TBWIN_IN_X)
                 depth = std::max(depth-1, 1);
@@ -211,7 +211,7 @@ int Search::aspiration_window(Board& board, Timer& timer, SearchInfo* si, int pr
 //! \param[in,out]  board      position courante de la recherche
 //! \param[in,out]  timer      gestion du temps de la recherche
 //! \param[in]      alpha      borne inférieure : on est garanti d'avoir au moins alpha
-//! \param[in]      beta       borne supérieure : meilleur coup pour l'adversaire
+//! \param[in]      beta       borne supérieure : au-delà, l'adversaire évite cette ligne
 //! \param[in]      depth      profondeur maximum de recherche
 //! \param[in]      cut_node   true si ce nœud est attendu comme un nœud de coupure (fail-high)
 //! \param[in,out]  si         pile d'information de recherche (nœud courant, PV mise à jour)
@@ -425,7 +425,7 @@ int Search::alpha_beta(Board& board, Timer& timer, int alpha, int beta, int dept
 
 
     //---------------------------------------------------------------------
-    //  HINDSIGHT EXTENSION / REDUCTION
+    //  HINDSIGHT EXTENSION / REDUCTION (idée de Berserk 14, aussi Hobbes, Raphael)
     //---------------------------------------------------------------------
     // > 0 : le coup adverse précédent a dégradé sa position (évals de deux plies consécutifs)
     const int opp_worsening_rate = (isRoot || isInCheck)
@@ -476,6 +476,7 @@ int Search::alpha_beta(Board& board, Timer& timer, int alpha, int beta, int dept
                 && abs(beta) < MATE_IN_X
                 && board.getNonPawnMaterial<C>())
         {
+            // corrplexity dans la marge : idée de Tarnished 4 / Stormphrax 7
             // corrplexity positive → on surestimait → marge plus grande (pruning moins agressif).
             // corrplexity négative → on sous-estimait → marge plus petite (pruning plus agressif).
             int eval_margin = Tunable::SNMPMargin * (depth - improving)
@@ -517,7 +518,7 @@ int Search::alpha_beta(Board& board, Timer& timer, int alpha, int beta, int dept
                 //               car ce score ne serait pas prouvé
                 return(null_score >= TBWIN_IN_X ? beta : null_score);
             }
-            // Hindsight NMP : le parent nous a réduits en LMR, mais le
+            // Hindsight NMP (idée de Clover 9.1) : le parent nous a réduits en LMR, mais le
             // null move échoue franchement → le nœud est sous-estimé, on rend un ply.
             else if (   canExtend
                      && (si-1)->reduction
@@ -537,7 +538,7 @@ int Search::alpha_beta(Board& board, Timer& timer, int alpha, int beta, int dept
                && depth >= Tunable::ProbCutDepth
                && !(tt_hit && tt_depth >= depth - 3 && tt_score < betaCut))
         {
-            // Attention : rien ne garantit que pb_depth reste positif.
+            // pb_depth peut être <= 0 : alpha_beta passe alors en quiescence
             const int pb_depth = depth - Tunable::ProbcutReduction;
 
             // Seuil SEE : la capture doit pouvoir combler l'écart entre l'éval
@@ -613,7 +614,7 @@ int Search::alpha_beta(Board& board, Timer& timer, int alpha, int beta, int dept
     std::array<MOVE, MAX_MOVES> capture_moves;
     int  capture_count = 0;
     MOVE move;
-    int  hist = 0;  // pas I16 !!
+    int  hist = 0;  // int : somme de plusieurs historiques I16
 
     // Static Exchange Evaluation Pruning Margins
     int  seeMargin[2] = {
@@ -697,7 +698,7 @@ int Search::alpha_beta(Board& board, Timer& timer, int alpha, int beta, int dept
         }
 
         //-------------------------------------------------
-        //  SINGULAR EXTENSION
+        //  SINGULAR EXTENSION (réglages d'Obsidian 12)
         //-------------------------------------------------
         int extension = 0;
 
@@ -810,6 +811,7 @@ int Search::alpha_beta(Board& board, Timer& timer, int alpha, int beta, int dept
             // Refait une recherche à pleine profondeur si la recherche LMR réduite fail high
             if (score > alpha && lmrDepth < newDepth)
             {
+                // un ply de plus si le score dépasse nettement best_score, un de moins s'il en reste proche
                 newDepth += (score > best_score + Tunable::LMR_DeeperMargin + Tunable::LMR_DeeperScale*newDepth);
                 newDepth -= (score < best_score + Tunable::LMR_ShallowerMargin);
 
@@ -890,7 +892,7 @@ int Search::alpha_beta(Board& board, Timer& timer, int alpha, int beta, int dept
     best_score = std::min(best_score, max_score);
 
     // Fail low : le coup adverse qui a mené ici était bon
-    //            idée de Stormphrax
+    //            forme de Stormphrax 8 (historique principal seul)
     if (   !isRoot
         && !isExcluded
         && bound == BOUND_UPPER

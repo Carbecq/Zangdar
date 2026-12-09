@@ -201,6 +201,10 @@ void TranspositionTable::store(U64 key, MOVE move, int score, int eval, int boun
         //    on la prend tout de suite.
         //  Réutiliser cette entrée existante, plutôt que de consommer une entrée vierge du cluster,
         //    est ce qui empêche la table de se saturer d'entrées sans coup.
+        //  Conséquence : un cluster est toujours rangé [recherche…, au plus une éval, vierges…].
+        //    - seul clear() vide une case, et on prend toujours la première libre : les vierges restent en fin ;
+        //    - l'éval n'est écrite que si la sonde a échoué, donc jamais par-dessus une entrée de même clé.
+        //    Une position ne peut donc pas figurer deux fois dans un cluster : prendre la première case libre est sûr.
         if (entry.key16 == key16 || entry.empty() || entry.depth() == DEPTH_EVAL)
         {
             replace = &entry;

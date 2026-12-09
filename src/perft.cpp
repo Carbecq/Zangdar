@@ -34,10 +34,6 @@ template <Color C, bool divide=false>
     if (depth == 1)
         return ml.count;
 
-    //    std::string decal = "";
-    //    for (int k=0; k<depth; k++)
-    //        decal += "  ";
-
     // ml.moves est un "array", il faut utiliser ml.count
     for (size_t index = 0; index < ml.count; index++)
     {

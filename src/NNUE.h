@@ -38,11 +38,11 @@ constexpr size_t ALIGN_MAX = 64;
 //
 //------------------------------------------------------------------------------
 //  Description du réseau MULTI-COUCHES :
-//      (768×16 buckets de roi → 768)×2, produit par paires → L1 16 (double activation → 32) → L2 32 → 1, ×8 buckets de sortie
+//      (768×16 buckets de roi → 1024)×2, produit par paires → L1 16 (double activation → 32) → L2 32 → 1, ×8 buckets de sortie
 //
 //      Entrées              : 768 = 2 couleurs × 6 pièces × 64 cases
 //      Buckets de roi       : 16, avec symétrie horizontale
-//      Accumulateur (FT)    : 768 neurones par perspective, mis à jour coup par coup
+//      Accumulateur (FT)    : 1024 neurones par perspective, mis à jour coup par coup
 //                             FT (« feature transformer ») = cette première couche, des pièces vers l'accumulateur
 //      Buckets de sortie    : 8, selon le nombre de pièces restantes
 //      Factoriser           : poids communs à tous les buckets à l'entraînement, ajoutés à chacun à l'export
@@ -83,9 +83,9 @@ constexpr float L1_MUL = float(1 << FT_SHIFT) / float(QA * QA * QB);
 // des poids L1 est imposée à l'entraînement (scripts bullet zangdar_*_ml*.rs)
 static_assert(127 * ((QA * QA) >> FT_SHIFT) * 4 <= 32767);
 
-// Couches L1 à L3 en SIMD : AVX2 minimum. En dessous (sse2, sse41), seul l'accumulateur
+// Couches L1 à L3 en SIMD : SSSE3 minimum (maddubs). En sse2, seul l'accumulateur
 // est en SIMD ; L1 à L3 sont scalaires, poids L1 dans l'ordre du fichier.
-#if defined(USE_SIMD) && (defined(__AVX2__) || (defined(__AVX512F__) && defined(__AVX512BW__)))
+#if defined(USE_SIMD) && (defined(__SSSE3__) || defined(__AVX2__) || (defined(__AVX512F__) && defined(__AVX512BW__)))
   #define NNUE_DENSE_SIMD
 #endif
 

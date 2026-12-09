@@ -96,7 +96,7 @@ PARAM(SNMPDepth,                6,   2,  10);
 PARAM(SNMPMargin,              69,  50, 100);
 PARAM(SNMPCorrplexityScale,    31,   0, 128);
 
-// Correction History (constantes de Halogen)
+// Correction History
 PARAM(PawnCorrScale,         111,   64,  256);
 PARAM(PawnCorrMax,            62,   32,  128);
 PARAM(NonPawnCorrScale,      121,   64,  256);
@@ -112,7 +112,7 @@ PARAM(HistoryMalusScale,    365,  128,  512);
 PARAM(HistoryMalusOffset,   -66, -128,  128);
 PARAM(HistoryMalusMax,     1575, 1024, 4096);
 
-PARAM(FailLowMainHistCoef,   71,    0,  256);   // Bonus au coup adverse précédent sur fail low (constante de Clover, sur 128)
+PARAM(FailLowMainHistCoef,   71,    0,  256);   // Bonus au coup adverse précédent sur fail low (sur 128)
 
 //-------------------------------------------- Autres
 

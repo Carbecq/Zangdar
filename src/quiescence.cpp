@@ -170,7 +170,7 @@ int Search::quiescence(Board& board, Timer& timer, int alpha, int beta, SearchIn
                     // QS History : bonus au meilleur coup, malus aux autres
                     if (Move::is_capturing(best_move))
                     {
-                        int qs_depth = std::max(1, seldepth - si->ply);
+                        int qs_depth = std::max(1, seldepth - si->ply);   // profondeur fictive, dépend de seldepth
                         history.update_capture_history(si, best_move, qs_depth, capture_count, tried_captures);
                     }
                     break;

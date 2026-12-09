@@ -253,8 +253,7 @@ void Board::make_move(Accumulator& accum, const MOVE move) noexcept
 
             if (!BB::empty(pawn_attackers<THEM>(new_ep))  )     // La case de prise en-passant est-elle attaquée par un pion ?
             {
-                // En toute rigueur, il faudrait tester la légalité de la prise
-                // On s'en passera ...
+                // Légalité de la prise non testée : une case e.p. inutilisable change quand même la clé
                 newStatus.ep_square = new_ep;
                 newStatus.key ^= ep_key[newStatus.ep_square];
             }

@@ -55,7 +55,7 @@ std::array<NNZEntry, 256> nnz_table;
 //! \brief  Neurone FT (ordre du fichier) rangé en position pos par la
 //! conversion 16 → 8 bits (instruction packus).
 //! Cette instruction travaille par moitiés de 128 bits, ce qui permute les
-//! blocs de 8 octets : AVX2 {0,2,1,3}, AVX-512 {0,4,1,5,2,6,3,7}.
+//! blocs de 8 octets : SSSE3 {0,1} (identité), AVX2 {0,2,1,3}, AVX-512 {0,4,1,5,2,6,3,7}.
 //-------------------------------------------------------------------------
 constexpr size_t packus_source(size_t pos)
 {
@@ -189,12 +189,12 @@ int find_nnz(const U08* in, U16* indices)
     const __m128i increment = _mm_set1_epi16(8);
     __m128i base = _mm_setzero_si128();
 
-    constexpr size_t stride    = sizeof(simd::Vepi8);       // 32 (AVX2) / 64 (AVX-512)
-    constexpr int    nb_chunks = int(stride / sizeof(I32)); // 8 / 16
+    constexpr size_t stride    = sizeof(simd::Vepi8);       // 16 (SSSE3) / 32 (AVX2) / 64 (AVX-512)
+    constexpr int    nb_chunks = int(stride / sizeof(I32)); // 4 / 8 / 16
 
     static_assert(FT_OUT_SIZE % (2 * stride) == 0);
 
-    // Deux vecteurs par tour, un seul masque (16 bits AVX2, 32 bits AVX-512)
+    // Deux vecteurs par tour, un seul masque (8 bits SSSE3, 16 bits AVX2, 32 bits AVX-512)
     for (size_t i = 0; i < FT_OUT_SIZE; i += 2 * stride)
     {
         const U32 mask = simd::NnzMask(simd::LoadEpi8(&in[i]))
@@ -340,7 +340,7 @@ void propagate_l2(const float* in, int bucket, float* out)
 #else
 
 //=========================================================================
-//  Version scalaire (sans AVX2). Poids dans l'ordre du fichier.
+//  Version scalaire (sse2, SIMD=no). Poids dans l'ordre du fichier.
 //  Mêmes calculs, dans le même ordre, que la version SIMD : bench identique
 //  sur toutes les cibles.
 //=========================================================================
@@ -774,10 +774,7 @@ std::pair<size_t, size_t> NNUE::get_indices(Piece piece, SQUARE square, SQUARE w
     const auto base  = Move::type(piece);
     const auto color = Move::color(piece);
 
-    //TODO : refaire le codage des pièces ?
-    //  moi  : PAWN = 1
-    //  NNUE : PAWN = 0
-    const auto base_nnue = base - 1;
+    const auto base_nnue = base - 1;    // PAWN vaut 1 dans Zangdar, 0 dans le réseau
 
     const auto white_indice = king_buckets_map[wking] * INPUT_LAYER_SIZE
             + color * color_stride

@@ -173,11 +173,7 @@ void ThreadPool::start_thinking(const Board& board, const Timer& timer)
             search[i].table           = &transpositionTable;
         }
 
-        // Il faut mettre le lancement des threads dans une boucle séparée
-        // car il faut être sur que la Search soit bien créée
-        // board et timer sont passés par valeur.
-        //
-        // thread 0 en dernier : wait(1) lit les threads 1..n-1
+        // Boucle séparée : toutes les Search sont prêtes ; thread 0 en dernier (wait(1) lit 1..n-1)
         for (size_t i = nbrThreads; i-- > 0; )
         {
             if (board.side_to_move == WHITE)
