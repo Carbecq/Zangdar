@@ -795,6 +795,9 @@ int Search::alpha_beta(Board& board, Timer& timer, int alpha, int beta, int dept
             // Réduit plus quand l'adversaire a peu de pièces
             R += board.getNonPawnMaterialCount<THEM>() < 2;
 
+            // Réduit moins un coup calme qui donne échec
+            R -= isQuiet && board.is_in_check();
+
             // Ajuste en fonction de l'history
             R -= std::max(-2, std::min(2, hist / Tunable::LMR_HistReductionDivisor));
 
