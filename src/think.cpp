@@ -63,12 +63,15 @@ void Search::think(Board board, Timer timer, size_t m_index)
         threadPool.main_thread_stopped();
         threadPool.wait(1);
 
-        // Sélection et affichage du meilleur résultat parmi toutes les threads
+        // Sélection du meilleur résultat parmi toutes les threads
+        const int     bt  = threadPool.get_best_thread();
+        const Search& bts = threadPool.search[bt];
+
+        threadPool.set_previous_score(bts.pv_scores[bts.best_depth]);
+
+        // Affichage du résultat
         if (threadPool.get_logUci())
         {
-            const int     bt  = threadPool.get_best_thread();
-            const Search& bts = threadPool.search[bt];
-
             // Si le meilleur résultat vient d'une thread helper, la dernière
             // ligne "info" affichée est celle de la thread 0 et son premier
             // coup peut différer du bestmove. On réaffiche donc la PV de la
@@ -128,7 +131,7 @@ void Search::iterative_deepening(Board& board, Timer& timer, SearchInfo* si)
             timer.update(iter_depth, pv_moves[iter_depth-1], pv_moves[iter_depth]);
 
             // Si une itération se termine après le temps optimal, on arrête la recherche
-            if (timer.finishOnThisDepth(elapsed, iter_depth, nodes, pv_scores, pv_moves))
+            if (timer.finishOnThisDepth(elapsed, iter_depth, nodes, pv_scores, pv_moves, threadPool.get_previous_score()))
                 break;
 
             seldepth = 0;

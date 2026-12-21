@@ -213,10 +213,11 @@ bool Timer::check_limits(const int depth, const int index, const U64 total_nodes
 //! \param[in]  total_nodes nœuds de la recherche (thread 0)
 //! \param[in]  pv_scores   historique des meilleurs scores
 //! \param[in]  pv_moves    historique des meilleurs coups
+//! \param[in]  previous_score  score du coup précédent, VALUE_NONE s'il est inconnu
 //!
 //! \return true s'il faut arrêter
 //-----------------------------------------------------------
-bool Timer::finishOnThisDepth(int elapsed, int depth, U64 total_nodes, const int* pv_scores, const MOVE* pv_moves)
+bool Timer::finishOnThisDepth(int elapsed, int depth, U64 total_nodes, const int* pv_scores, const MOVE* pv_moves, int previous_score)
 {
     // Formules provenant d'Ethereal
 
@@ -225,12 +226,15 @@ bool Timer::finishOnThisDepth(int elapsed, int depth, U64 total_nodes, const int
         // Échelonne le temps entre 80% et 120%, selon la stabilité du meilleur coup
         const double pv_factor = 1.20 - 0.04 * pv_stability;
 
-        // score_change : positif si on s'est dégradé
+        // Baisse du score depuis 3 itérations, et depuis le coup précédent
         assert(pv_scores != nullptr);
-        const int score_change = pv_scores[depth - 3] - pv_scores[depth];
+        const int  score      = pv_scores[depth];
+        const bool comparable = abs(previous_score) < TBWIN_IN_X && abs(score) < TBWIN_IN_X;
+        const int  iter_drop  = std::max(0, pv_scores[depth - 3] - score);
+        const int  move_drop  = comparable ? std::max(0, previous_score - score) : 0;
 
-        // Échelonne le temps entre 75% et 125%, selon les fluctuations du score
-        const double score_factor = std::max(0.75, std::min(1.25, 0.05 * score_change));
+        // Échelonne le temps entre 61% et 130%, selon la baisse du score
+        const double score_factor = std::min(1.30, 0.61 + 0.015 * (iter_drop + move_drop));
 
         // Échelonne le temps entre 50% et 240%, selon où les nodes ont été dépensés
         assert(pv_moves != nullptr);

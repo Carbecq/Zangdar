@@ -489,7 +489,7 @@ void DataGen::data_search(Board& board, Timer& timer, Search& search,
         // Timer::update n'est pas utilisé car on est soit "par node", soit "par depth".
 
         // Limite souple de nœuds (ou profondeur) atteinte : on arrête
-        if (timer.finishOnThisDepth(elapsed, search.iter_depth, search.nodes, search.pv_scores, search.pv_moves))
+        if (timer.finishOnThisDepth(elapsed, search.iter_depth, search.nodes, search.pv_scores, search.pv_moves, VALUE_NONE))
             break;
 
         search.seldepth = 0;

@@ -66,6 +66,11 @@ public:
         return false;
     }
 
+    //! \brief  Mémorise le score du coup joué, pour la gestion du temps du coup suivant
+    void set_previous_score(int s)   { previous_score = s; }
+    //! \brief  Retourne le score du coup précédent (VALUE_NONE au début d'une partie)
+    int  get_previous_score()  const { return previous_score; }
+
     //! \brief  Indique si l'affichage des informations UCI est actif
     bool get_logUci()           const { return logUci; }
     //! \brief  Retourne le nombre de threads de recherche
@@ -86,6 +91,7 @@ private:
     int     syzygyProbeLimit;  // max pieces for WDL/DTZ probing (0 = no limit)
     bool    logUci;
     std::vector<MOVE> searchMoves;  // restriction "go searchmoves" (vide = aucune)
+    int     previous_score = VALUE_NONE;    // score du coup précédent, dans la même partie
 
 };
 

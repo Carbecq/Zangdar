@@ -103,6 +103,8 @@ void ThreadPool::reset()
 {
     for (size_t i = 0; i < nbrThreads; i++)
         search[i].history.reset();
+
+    previous_score = VALUE_NONE;
 }
 
 //=================================================
