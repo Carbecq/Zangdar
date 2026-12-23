@@ -716,6 +716,13 @@ void Board::parse_position(std::istringstream &is)
         {
             fen += token + " ";
         }
+
+        // Une FEN vide laisserait l'échiquier sans roi : on prend la position de départ
+        if (fen.empty())
+        {
+            std::cout << "info string position sans FEN, position de départ utilisée" << std::endl;
+            fen = START_FEN;
+        }
         set_fen(fen, logTactics);
     }
 
