@@ -415,13 +415,14 @@ int Search::alpha_beta(Board& board, Timer& timer, int alpha, int beta, int dept
 
     //  Avons-nous amélioré la position ?
     //  Si on ne s'est pas amélioré dans cette ligne, on va pouvoir couper un peu plus
-    const bool improving = [&]
+    //  En échec, static_eval vaut -MATE + ply : on compare alors 4 plies plus tôt
+    bool improving = [&]
     {
         if (isInCheck)
             return false;
-        if (si->ply > 1 && (si-2)->static_eval != VALUE_NONE)
+        if (si->ply > 1 && (si-2)->static_eval != VALUE_NONE && (si-2)->static_eval > -MATE_IN_X)
             return si->static_eval > (si - 2)->static_eval;
-        if (si->ply > 3 && (si-4)->static_eval != VALUE_NONE)
+        if (si->ply > 3 && (si-4)->static_eval != VALUE_NONE && (si-4)->static_eval > -MATE_IN_X)
             return si->static_eval > (si - 4)->static_eval;
         return true;
     }();
@@ -588,6 +589,9 @@ int Search::alpha_beta(Board& board, Timer& timer, int alpha, int beta, int dept
         }
 
     } // end Pruning
+
+    // Une éval qui atteint déjà beta compte aussi comme une amélioration (idée de Stockfish 19 et Clover 9.1)
+    improving |= !isInCheck && si->static_eval >= beta;
 
     // Le coup de la TT n'est décodé qu'ici : les coupures et élagages ci-dessus n'en ont pas besoin
     const MOVE tt_move = table->move16_to_move(board, tt_move16);
