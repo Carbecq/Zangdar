@@ -521,6 +521,11 @@ int Search::alpha_beta(Board& board, Timer& timer, int alpha, int beta, int dept
                 // car ce score ne serait pas prouvé
                 return(null_score >= TBWIN_IN_X ? beta : null_score);
             }
+            // Le coup nul échoue de peu : un vrai coup atteindra sans doute beta, un ply de moins
+            else if (null_score >= beta - Tunable::NMPCloseMargin)
+            {
+                depth--;
+            }
             // Hindsight NMP (idée de Clover 9.1) : le parent nous a réduits en LMR, mais le
             // null move échoue franchement → le nœud est sous-estimé, on rend un ply.
             else if (   canExtend

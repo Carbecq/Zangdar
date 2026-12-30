@@ -75,11 +75,12 @@ PARAM(HistoryPruningScale,  4772, 2000, 9000);
 
 //------------------------------------------------------ NMP
 //  NULL MOVE PRUNING
-PARAM(NMPDepth,     3, 0, 6);
-PARAM(NMPReduction, 4, 1, 7);
-PARAM(NMPMargin,   34, 16, 48);
-PARAM(NMPMax,     392, 350, 450);
-PARAM(NMPDivisor, 121, 64, 192);
+PARAM(NMPDepth,         3,   0,   6);
+PARAM(NMPReduction,     4,   1,   7);
+PARAM(NMPMargin,       34,  16,  48);
+PARAM(NMPMax,         392, 350, 450);
+PARAM(NMPDivisor,     121,  64, 192);
+PARAM(NMPCloseMargin,  40,   0, 100);   // coup nul qui échoue de peu
 
 //  ProbCut
 PARAM(ProbCutDepth,     5, 1, 8);
