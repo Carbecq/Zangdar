@@ -860,24 +860,28 @@ void NNUE::sub_add(const Accumulator& src, Accumulator& dst,
     const auto add_idx = get_indice<side>(add_piece, add, king);
 
 #if defined USE_SIMD
-    constexpr int simd_width = sizeof(simd::Vepi16) / sizeof(I16);
+    constexpr size_t simd_width = sizeof(simd::Vepi16) / sizeof(I16);
+    constexpr size_t nb_regs    = 8;
+    constexpr size_t tile       = nb_regs * simd_width;
+    static_assert(HIDDEN_LAYER_SIZE % tile == 0);
 
-    for (size_t i = 0; i < HIDDEN_LAYER_SIZE; i += simd_width)
+    const I16* src_p = (side == WHITE) ? src.white.data() : src.black.data();
+    I16*       dst_p = (side == WHITE) ? dst.white.data() : dst.black.data();
+    const I16* sub_p = &file_network->feature_weights[sub_idx * HIDDEN_LAYER_SIZE];
+    const I16* add_p = &file_network->feature_weights[add_idx * HIDDEN_LAYER_SIZE];
+
+    for (size_t i = 0; i < HIDDEN_LAYER_SIZE; i += tile)
     {
-        if constexpr (side == WHITE)
-        {
-            auto cur_w  = simd::LoadEpi16(&src.white[i]);
-            cur_w       = simd::SubEpi16(cur_w, simd::LoadEpi16(&file_network->feature_weights[sub_idx * HIDDEN_LAYER_SIZE + i]));
-            cur_w       = simd::AddEpi16(cur_w, simd::LoadEpi16(&file_network->feature_weights[add_idx * HIDDEN_LAYER_SIZE + i]));
-            simd::StoreEpi16(&dst.white[i], cur_w);
-        }
-        else
-        {
-            auto cur_w  = simd::LoadEpi16(&src.black[i]);
-            cur_w       = simd::SubEpi16(cur_w, simd::LoadEpi16(&file_network->feature_weights[sub_idx * HIDDEN_LAYER_SIZE + i]));
-            cur_w       = simd::AddEpi16(cur_w, simd::LoadEpi16(&file_network->feature_weights[add_idx * HIDDEN_LAYER_SIZE + i]));
-            simd::StoreEpi16(&dst.black[i], cur_w);
-        }
+        simd::Vepi16 regs[nb_regs];
+
+        for (size_t r = 0; r < nb_regs; ++r)
+            regs[r] = simd::LoadEpi16(&src_p[i + r * simd_width]);
+        for (size_t r = 0; r < nb_regs; ++r)
+            regs[r] = simd::SubEpi16(regs[r], simd::LoadEpi16(&sub_p[i + r * simd_width]));
+        for (size_t r = 0; r < nb_regs; ++r)
+            regs[r] = simd::AddEpi16(regs[r], simd::LoadEpi16(&add_p[i + r * simd_width]));
+        for (size_t r = 0; r < nb_regs; ++r)
+            simd::StoreEpi16(&dst_p[i + r * simd_width], regs[r]);
     }
 #else
     if constexpr (side == WHITE)
@@ -928,29 +932,31 @@ void NNUE::sub_sub_add(const Accumulator& src, Accumulator& dst,
     const auto add1_idx = get_indice<side>(add_piece_1, add_1, king);
 
 #if defined USE_SIMD
-    constexpr int simd_width = sizeof(simd::Vepi16) / sizeof(I16);
+    constexpr size_t simd_width = sizeof(simd::Vepi16) / sizeof(I16);
+    constexpr size_t nb_regs    = 8;
+    constexpr size_t tile       = nb_regs * simd_width;
+    static_assert(HIDDEN_LAYER_SIZE % tile == 0);
 
-    if constexpr (side == WHITE)
+    const I16* src_p  = (side == WHITE) ? src.white.data() : src.black.data();
+    I16*       dst_p  = (side == WHITE) ? dst.white.data() : dst.black.data();
+    const I16* add1_p = &file_network->feature_weights[add1_idx * HIDDEN_LAYER_SIZE];
+    const I16* sub1_p = &file_network->feature_weights[sub1_idx * HIDDEN_LAYER_SIZE];
+    const I16* sub2_p = &file_network->feature_weights[sub2_idx * HIDDEN_LAYER_SIZE];
+
+    for (size_t i = 0; i < HIDDEN_LAYER_SIZE; i += tile)
     {
-        for (size_t i = 0; i < HIDDEN_LAYER_SIZE; i += simd_width)
-        {
-            auto cur_w = simd::LoadEpi16(&src.white[i]);
-            cur_w      = simd::AddEpi16(cur_w, simd::LoadEpi16(&file_network->feature_weights[add1_idx * HIDDEN_LAYER_SIZE + i]));
-            cur_w      = simd::SubEpi16(cur_w, simd::LoadEpi16(&file_network->feature_weights[sub1_idx * HIDDEN_LAYER_SIZE + i]));
-            cur_w      = simd::SubEpi16(cur_w, simd::LoadEpi16(&file_network->feature_weights[sub2_idx * HIDDEN_LAYER_SIZE + i]));
-            simd::StoreEpi16(&dst.white[i], cur_w);
-        }
-    }
-    else
-    {
-        for (size_t i = 0; i < HIDDEN_LAYER_SIZE; i += simd_width)
-        {
-            auto cur_w = simd::LoadEpi16(&src.black[i]);
-            cur_w      = simd::AddEpi16(cur_w, simd::LoadEpi16(&file_network->feature_weights[add1_idx * HIDDEN_LAYER_SIZE + i]));
-            cur_w      = simd::SubEpi16(cur_w, simd::LoadEpi16(&file_network->feature_weights[sub1_idx * HIDDEN_LAYER_SIZE + i]));
-            cur_w      = simd::SubEpi16(cur_w, simd::LoadEpi16(&file_network->feature_weights[sub2_idx * HIDDEN_LAYER_SIZE + i]));
-            simd::StoreEpi16(&dst.black[i], cur_w);
-        }
+        simd::Vepi16 regs[nb_regs];
+
+        for (size_t r = 0; r < nb_regs; ++r)
+            regs[r] = simd::LoadEpi16(&src_p[i + r * simd_width]);
+        for (size_t r = 0; r < nb_regs; ++r)
+            regs[r] = simd::AddEpi16(regs[r], simd::LoadEpi16(&add1_p[i + r * simd_width]));
+        for (size_t r = 0; r < nb_regs; ++r)
+            regs[r] = simd::SubEpi16(regs[r], simd::LoadEpi16(&sub1_p[i + r * simd_width]));
+        for (size_t r = 0; r < nb_regs; ++r)
+            regs[r] = simd::SubEpi16(regs[r], simd::LoadEpi16(&sub2_p[i + r * simd_width]));
+        for (size_t r = 0; r < nb_regs; ++r)
+            simd::StoreEpi16(&dst_p[i + r * simd_width], regs[r]);
     }
 #else
     if constexpr (side == WHITE)
@@ -1005,31 +1011,34 @@ void NNUE::sub_sub_add_add(const Accumulator& src, Accumulator& dst,
     const auto add2_idx = get_indice<side>(add_piece_2, add_2, king);
 
 #if defined USE_SIMD
-    constexpr int simd_width = sizeof(simd::Vepi16) / sizeof(I16);
+    constexpr size_t simd_width = sizeof(simd::Vepi16) / sizeof(I16);
+    constexpr size_t nb_regs    = 8;
+    constexpr size_t tile       = nb_regs * simd_width;
+    static_assert(HIDDEN_LAYER_SIZE % tile == 0);
 
-    if constexpr (side == WHITE)
+    const I16* src_p  = (side == WHITE) ? src.white.data() : src.black.data();
+    I16*       dst_p  = (side == WHITE) ? dst.white.data() : dst.black.data();
+    const I16* add1_p = &file_network->feature_weights[add1_idx * HIDDEN_LAYER_SIZE];
+    const I16* add2_p = &file_network->feature_weights[add2_idx * HIDDEN_LAYER_SIZE];
+    const I16* sub1_p = &file_network->feature_weights[sub1_idx * HIDDEN_LAYER_SIZE];
+    const I16* sub2_p = &file_network->feature_weights[sub2_idx * HIDDEN_LAYER_SIZE];
+
+    for (size_t i = 0; i < HIDDEN_LAYER_SIZE; i += tile)
     {
-        for (size_t i = 0; i < HIDDEN_LAYER_SIZE; i += simd_width)
-        {
-            auto cur_w = simd::LoadEpi16(&src.white[i]);
-            cur_w      = simd::AddEpi16(cur_w, simd::LoadEpi16(&file_network->feature_weights[add1_idx * HIDDEN_LAYER_SIZE + i]));
-            cur_w      = simd::AddEpi16(cur_w, simd::LoadEpi16(&file_network->feature_weights[add2_idx * HIDDEN_LAYER_SIZE + i]));
-            cur_w      = simd::SubEpi16(cur_w, simd::LoadEpi16(&file_network->feature_weights[sub1_idx * HIDDEN_LAYER_SIZE + i]));
-            cur_w      = simd::SubEpi16(cur_w, simd::LoadEpi16(&file_network->feature_weights[sub2_idx * HIDDEN_LAYER_SIZE + i]));
-            simd::StoreEpi16(&dst.white[i], cur_w);
-        }
-    }
-    else
-    {
-        for (size_t i = 0; i < HIDDEN_LAYER_SIZE; i += simd_width)
-        {
-            auto cur_w = simd::LoadEpi16(&src.black[i]);
-            cur_w      = simd::AddEpi16(cur_w, simd::LoadEpi16(&file_network->feature_weights[add1_idx * HIDDEN_LAYER_SIZE + i]));
-            cur_w      = simd::AddEpi16(cur_w, simd::LoadEpi16(&file_network->feature_weights[add2_idx * HIDDEN_LAYER_SIZE + i]));
-            cur_w      = simd::SubEpi16(cur_w, simd::LoadEpi16(&file_network->feature_weights[sub1_idx * HIDDEN_LAYER_SIZE + i]));
-            cur_w      = simd::SubEpi16(cur_w, simd::LoadEpi16(&file_network->feature_weights[sub2_idx * HIDDEN_LAYER_SIZE + i]));
-            simd::StoreEpi16(&dst.black[i], cur_w);
-        }
+        simd::Vepi16 regs[nb_regs];
+
+        for (size_t r = 0; r < nb_regs; ++r)
+            regs[r] = simd::LoadEpi16(&src_p[i + r * simd_width]);
+        for (size_t r = 0; r < nb_regs; ++r)
+            regs[r] = simd::AddEpi16(regs[r], simd::LoadEpi16(&add1_p[i + r * simd_width]));
+        for (size_t r = 0; r < nb_regs; ++r)
+            regs[r] = simd::AddEpi16(regs[r], simd::LoadEpi16(&add2_p[i + r * simd_width]));
+        for (size_t r = 0; r < nb_regs; ++r)
+            regs[r] = simd::SubEpi16(regs[r], simd::LoadEpi16(&sub1_p[i + r * simd_width]));
+        for (size_t r = 0; r < nb_regs; ++r)
+            regs[r] = simd::SubEpi16(regs[r], simd::LoadEpi16(&sub2_p[i + r * simd_width]));
+        for (size_t r = 0; r < nb_regs; ++r)
+            simd::StoreEpi16(&dst_p[i + r * simd_width], regs[r]);
     }
 #else
     if constexpr (side == WHITE)
