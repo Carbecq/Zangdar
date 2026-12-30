@@ -151,9 +151,9 @@ void Search::update_pv(SearchInfo* si, const MOVE move) const
 {
     int value;
     if (board.side_to_move == WHITE)
-        value = nnue.evaluate<WHITE>(acc, BB::count_bit(board.occupancy_all()));
+        value = nnue.evaluate<WHITE>(acc, board, BB::count_bit(board.occupancy_all()));
     else
-        value = nnue.evaluate<BLACK>(acc, BB::count_bit(board.occupancy_all()));
+        value = nnue.evaluate<BLACK>(acc, board, BB::count_bit(board.occupancy_all()));
 
     // Mise à l'échelle par le matériel : × (ScoreBias + phase) / ScoreDivisor
     constexpr int PawnScore    =   2;

@@ -38,6 +38,7 @@ const RuntimeNetwork *network = &runtime_network;
 // Network n'a aucun bourrage intérieur : sa taille est celle des données du fichier
 static_assert(sizeof(Network) ==
               (KING_BUCKETS_COUNT * INPUT_LAYER_SIZE * HIDDEN_LAYER_SIZE + HIDDEN_LAYER_SIZE) * sizeof(I16)
+            + PAIR_LAYER_SIZE * HIDDEN_LAYER_SIZE * sizeof(I08)
             + OUTPUT_BUCKETS * L2_SIZE * FT_OUT_SIZE * sizeof(I08)
             + (OUTPUT_BUCKETS * (L2_SIZE + L3_SIZE * EFFECTIVE_L2_SIZE + 2 * L3_SIZE + 1)) * sizeof(float));
 
@@ -149,19 +150,25 @@ constexpr size_t kChunkPs = sizeof(simd::Vps)    / sizeof(float);
 //! garde les 16 bits hauts du produit (cf. Stockfish, Alexandria).
 //! La conversion en octets (packus) ramène les produits négatifs à 0 et
 //! permute l'ordre des neurones ; les poids L1 en tiennent compte.
-//! \param[in]  acc   accumulateur de la perspective (HL I16)
-//! \param[out] out   HL/2 octets
+//! \param[in]  acc    accumulateur de la perspective (HL I16)
+//! \param[in]  pairs  somme des paires de pions de la perspective (HL I16)
+//! \param[out] out    HL/2 octets
 //-------------------------------------------------------------------------
-void ft_activation(const std::array<I16, HIDDEN_LAYER_SIZE>& acc, U08* out)
+void ft_activation(const std::array<I16, HIDDEN_LAYER_SIZE>& acc, const PairSum& pairs, U08* out)
 {
     const auto ft_max = simd::SetEpi16(QA);
 
+    // Entrée d'un neurone : accumulateur + paires de pions
+    const auto load = [&](size_t i) {
+        return simd::AddEpi16(simd::LoadEpi16(&acc[i]), simd::LoadEpi16(&pairs[i]));
+    };
+
     for (size_t i = 0; i < HIDDEN_LAYER_SIZE / 2; i += 2 * kChunk16)
     {
-        const auto in0a = simd::LoadEpi16(&acc[i]);
-        const auto in0b = simd::LoadEpi16(&acc[i + kChunk16]);
-        const auto in1a = simd::LoadEpi16(&acc[i + HIDDEN_LAYER_SIZE / 2]);
-        const auto in1b = simd::LoadEpi16(&acc[i + HIDDEN_LAYER_SIZE / 2 + kChunk16]);
+        const auto in0a = load(i);
+        const auto in0b = load(i + kChunk16);
+        const auto in1a = load(i + HIDDEN_LAYER_SIZE / 2);
+        const auto in1b = load(i + HIDDEN_LAYER_SIZE / 2 + kChunk16);
 
         const auto c0a = simd::Clip(in0a, QA);
         const auto c0b = simd::Clip(in0b, QA);
@@ -350,12 +357,12 @@ inline float min1(float x)   { return x < 1.0f ? x : 1.0f; }
 inline float clip01(float x) { return min1(x > 0.0f ? x : 0.0f); }
 
 //! \brief  Sortie FT d'une perspective (cf. version SIMD)
-void ft_activation(const std::array<I16, HIDDEN_LAYER_SIZE>& acc, U08* out)
+void ft_activation(const std::array<I16, HIDDEN_LAYER_SIZE>& acc, const PairSum& pairs, U08* out)
 {
     for (size_t i = 0; i < HIDDEN_LAYER_SIZE / 2; ++i)
     {
-        const I32 c0 = std::clamp(static_cast<I32>(acc[i]), 0, QA);
-        const I32 c1 = std::min(static_cast<I32>(acc[i + HIDDEN_LAYER_SIZE / 2]), QA);
+        const I32 c0 = std::clamp(acc[i] + pairs[i], 0, QA);
+        const I32 c1 = std::min(acc[i + HIDDEN_LAYER_SIZE / 2] + pairs[i + HIDDEN_LAYER_SIZE / 2], QA);
 
         // >> arithmétique (C++20) : un produit négatif reste négatif, puis est écrêté à 0
         const I32 product = (c0 * c1) >> FT_SHIFT;
@@ -455,12 +462,13 @@ void verify_network()
 //! \brief  Retourne l'évaluation du réseau
 //!
 //! \param[in] current  accumulateur courant (2 perspectives)
+//! \param[in] board    position (paires de pions)
 //! \param[in] count    nombre de pièces restantes (pour l'output bucket)
 //!
 //! \return Score en centipions du point de vue de "color"
 //------------------------------------------------------
 template<Color color>
-int NNUE::evaluate(const Accumulator& current, size_t count)
+int NNUE::evaluate(const Accumulator& current, const Board& board, size_t count)
 {
     const int bucket = get_bucket(count);
 
@@ -468,16 +476,20 @@ int NNUE::evaluate(const Accumulator& current, size_t count)
     alignas(ALIGN) float l1_out[EFFECTIVE_L2_SIZE];
     alignas(ALIGN) float l2_out[L3_SIZE];
 
+    const I08*     pair_weights = file_network->pair_weights.data();
+    const PairSum& white_pairs  = pawn_pairs.get_sum(board, WHITE, pair_weights);
+    const PairSum& black_pairs  = pawn_pairs.get_sum(board, BLACK, pair_weights);
+
     // Perspective du camp au trait d'abord (ordre du concat à l'entraînement)
     if constexpr (color == Color::WHITE)
     {
-        ft_activation(current.white, &ft_out[0]);
-        ft_activation(current.black, &ft_out[FT_OUT_SIZE / 2]);
+        ft_activation(current.white, white_pairs, &ft_out[0]);
+        ft_activation(current.black, black_pairs, &ft_out[FT_OUT_SIZE / 2]);
     }
     else
     {
-        ft_activation(current.black, &ft_out[0]);
-        ft_activation(current.white, &ft_out[FT_OUT_SIZE / 2]);
+        ft_activation(current.black, black_pairs, &ft_out[0]);
+        ft_activation(current.white, white_pairs, &ft_out[FT_OUT_SIZE / 2]);
     }
 
 #if defined NNUE_DENSE_SIMD
@@ -1148,8 +1160,8 @@ void NNUE::refresh_accumulator(const Board &board, Accumulator& acc)
     acc.updated[side] = true;
 }
 
-template int NNUE::evaluate<WHITE>(const Accumulator& current, size_t count);
-template int NNUE::evaluate<BLACK>(const Accumulator& current, size_t count);
+template int NNUE::evaluate<WHITE>(const Accumulator& current, const Board& board, size_t count);
+template int NNUE::evaluate<BLACK>(const Accumulator& current, const Board& board, size_t count);
 
 
 

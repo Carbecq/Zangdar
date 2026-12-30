@@ -226,6 +226,8 @@ HEADERS += \
     src/MoveList.h \
     src/MovePicker.h \
     src/NNUE.h \
+    src/NetworkSizes.h \
+    src/PawnPairs.h \
     src/Search.h \
     src/SearchInfo.h \
     src/TbRelabel.h \
@@ -255,6 +257,7 @@ SOURCES += \
     src/History.cpp \
     src/MovePicker.cpp \
     src/NNUE.cpp \
+    src/PawnPairs.cpp \
     src/Search.cpp \
     src/TbRelabel.cpp \
     src/ThreadPool.cpp \

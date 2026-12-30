@@ -7,13 +7,12 @@
 #include <span>
 #include "types.h"
 #include "bitmask.h"
+#include "NetworkSizes.h"
+#include "PawnPairs.h"
 
 #if defined __AVX2__
 #include <immintrin.h>
 #endif
-
-//  Alignement des poids et des accumulateurs : une ligne de cache, sur toutes les architectures.
-#define ALIGN 64
 
 //  Padding maximal toléré dans le FICHIER réseau lors de la vérification
 constexpr size_t ALIGN_MAX = 64;
@@ -62,12 +61,6 @@ constexpr size_t ALIGN_MAX = 64;
 
 // https://www.chessprogramming.org/NNUE#Output_Buckets
 
-constexpr size_t INPUT_LAYER_SIZE  = N_COLORS * 6 * N_SQUARES;   // = 768
-constexpr size_t HIDDEN_LAYER_SIZE = 1024;                        // neurones par perspective (FT)
-constexpr size_t FT_OUT_SIZE       = HIDDEN_LAYER_SIZE;           // sortie FT totale : (HL/2 par perspective) × 2
-constexpr size_t L2_SIZE           = 16;                          // largeur physique de L1
-constexpr size_t EFFECTIVE_L2_SIZE = 2 * L2_SIZE;                 // = 32 après dual activation
-constexpr size_t L3_SIZE           = 32;
 constexpr size_t OUTPUT_BUCKETS    = 8;
 constexpr size_t BUCKET_DIVISOR    = (32 + OUTPUT_BUCKETS - 1) / OUTPUT_BUCKETS;   // = 4
 
@@ -106,11 +99,13 @@ constexpr int KING_BUCKETS_COUNT = *std::ranges::max_element(king_buckets_map) +
 //-----------------------------------------------------------------------
 //  Layout du FICHIER réseau (sortie brute du save_format Bullet, via incbin).
 //  Sections dans l'ordre d'écriture du trainer (scripts bullet zangdar_*_ml*.rs) :
-//  l0w, l0b (I16 ×QA) ; l1w (I8 ×QB, transposé [bucket][sortie][entrée]) ;
+//  l0w (I16 ×QA), ppw (I08 ×QA), l0b (I16 ×QA) ; l1w (I8 ×QB, transposé [bucket][sortie][entrée]) ;
 //  l1b, l2w, l2b, l3w, l3b (float bruts, matrices transposées = row-major [sortie][entrée])
 struct Network {
     // feature_weights[bucket][feature][neurone] — layout Bullet "l0w" (après merge factoriser)
     std::array<I16, KING_BUCKETS_COUNT * INPUT_LAYER_SIZE * HIDDEN_LAYER_SIZE> feature_weights;
+    // pair_weights[paire][neurone] — paires de pions (cf. PawnPairs.h), sans bucket de roi
+    std::array<I08, PAIR_LAYER_SIZE * HIDDEN_LAYER_SIZE>                       pair_weights;
     std::array<I16, HIDDEN_LAYER_SIZE>                                         feature_biases;
 
     std::array<I08,   OUTPUT_BUCKETS * L2_SIZE * FT_OUT_SIZE>           l1_weights;   // [bucket][sortie 16][entrée FT_OUT]
@@ -232,7 +227,7 @@ public:
     void init_accumulator(Accumulator &acc);
     template <Color side> void refresh_accumulator(const Board& board, Accumulator& acc);
 
-    template<Color color> int  evaluate(const Accumulator& current, size_t count);
+    template<Color color> int  evaluate(const Accumulator& current, const Board& board, size_t count);
 
     void add(Accumulator &accu,
               Piece piece, SQUARE from,
@@ -244,6 +239,7 @@ private:
 
     size_t head_idx;                                                // accumulateur utilisé (= stack_size - 1)
     FinnyEntry finny[N_COLORS][KING_BUCKETS_COUNT] = {};            // tables Finny
+    PawnPairs  pawn_pairs;                                          // sommes des paires de pions
 
     template <Color side> void lazy_update(const Board& board, Accumulator& head);
     template <Color side> void update(const Accumulator &src, Accumulator& dst, SQUARE king);

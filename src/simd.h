@@ -54,6 +54,15 @@ inline Vepi16 LoadEpi16(const int16_t* memory_address) {
 }
 
 //=======================================================
+//! \brief  Charge 32 I08 et les élargit en I16
+//! \param[in] memory_address   adresse mémoire alignée sur 32 octets
+//! \return Vecteur I16 chargé
+//-------------------------------------------------------
+inline Vepi16 LoadEpi8ToEpi16(const int8_t* memory_address) {
+    return _mm512_cvtepi8_epi16(_mm256_load_si256(reinterpret_cast<const __m256i*>(memory_address)));
+}
+
+//=======================================================
 //! \brief  Stocke un vecteur I16 à une adresse alignée sur ALIGN octets
 //! \param[out] memory_address  adresse mémoire alignée de destination
 //! \param[in]  vector          vecteur I16 à stocker
@@ -228,6 +237,15 @@ inline Vepi16 LoadEpi16(const int16_t* memory_address) {
 }
 
 //=======================================================
+//! \brief  Charge 16 I08 et les élargit en I16
+//! \param[in] memory_address   adresse mémoire alignée sur 16 octets
+//! \return Vecteur I16 chargé
+//-------------------------------------------------------
+inline Vepi16 LoadEpi8ToEpi16(const int8_t* memory_address) {
+    return _mm256_cvtepi8_epi16(_mm_load_si128(reinterpret_cast<const __m128i*>(memory_address)));
+}
+
+//=======================================================
 //! \brief  Stocke un vecteur I16 à une adresse alignée sur ALIGN octets
 //! \param[out] memory_address  adresse mémoire alignée de destination
 //! \param[in]  vector          vecteur I16 à stocker
@@ -392,6 +410,16 @@ inline Vepi32 ZeroEpi32() {
 //-------------------------------------------------------
 inline Vepi16 LoadEpi16(const int16_t* memory_address) {
     return _mm_load_si128(reinterpret_cast<const __m128i*>(memory_address));
+}
+
+//=======================================================
+//! \brief  Charge 8 I08 et les élargit en I16
+//! \param[in] memory_address   adresse mémoire alignée sur 8 octets
+//! \return Vecteur I16 chargé
+//-------------------------------------------------------
+inline Vepi16 LoadEpi8ToEpi16(const int8_t* memory_address) {
+    const __m128i bytes = _mm_loadl_epi64(reinterpret_cast<const __m128i*>(memory_address));
+    return _mm_srai_epi16(_mm_unpacklo_epi8(bytes, bytes), 8);      // SSE2 : pas de cvtepi8_epi16
 }
 
 //=======================================================
@@ -560,6 +588,15 @@ inline Vepi32 ZeroEpi32() {
 //-------------------------------------------------------
 inline Vepi16 LoadEpi16(const int16_t* memory_address) {
     return vld1q_s16(memory_address);
+}
+
+//=======================================================
+//! \brief  Charge 8 I08 et les élargit en I16
+//! \param[in] memory_address   adresse mémoire alignée sur 8 octets
+//! \return Vecteur I16 chargé
+//-------------------------------------------------------
+inline Vepi16 LoadEpi8ToEpi16(const int8_t* memory_address) {
+    return vmovl_s8(vld1_s8(memory_address));
 }
 
 //=======================================================
