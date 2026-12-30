@@ -9,6 +9,34 @@
 #include "Search.h"
 #include "Move.h"
 
+#if defined(__APPLE__)
+namespace {
+
+// Sous macOS, std::thread limite la pile des threads secondaires à 512 Ko,
+// insuffisant pour les grandes profondeurs sélectives : on aligne sur Windows (16 Mo).
+constexpr size_t MACOS_THREAD_STACK_SIZE = 16 * 1024 * 1024;
+
+struct ThinkArgs {
+    Search* search;
+    Board   board;
+    Timer   timer;
+    size_t  index;
+    Color   side;
+};
+
+void* think_trampoline(void* raw)
+{
+    std::unique_ptr<ThinkArgs> args(static_cast<ThinkArgs*>(raw));
+    if (args->side == WHITE)
+        args->search->think<WHITE>(std::move(args->board), args->timer, args->index);
+    else
+        args->search->think<BLACK>(std::move(args->board), args->timer, args->index);
+    return nullptr;
+}
+
+} // namespace
+#endif
+
 
 //=================================================
 //! \brief  Constructeur avec arguments
@@ -176,6 +204,23 @@ void ThreadPool::start_thinking(const Board& board, const Timer& timer)
         }
 
         // Boucle séparée : toutes les Search sont prêtes ; thread 0 en dernier (wait(1) lit 1..n-1)
+#if defined(__APPLE__)
+        pthread_attr_t attr;
+        pthread_attr_init(&attr);
+        pthread_attr_setstacksize(&attr, MACOS_THREAD_STACK_SIZE);
+        for (size_t i = nbrThreads; i-- > 0; )
+        {
+            auto* args = new ThinkArgs{&search[i], board, timer, i, board.side_to_move};
+            if (pthread_create(&search[i].thread, &attr, think_trampoline, args) == 0)
+                search[i].thread_active = true;
+            else
+            {
+                delete args;
+                std::abort();
+            }
+        }
+        pthread_attr_destroy(&attr);
+#else
         for (size_t i = nbrThreads; i-- > 0; )
         {
             if (board.side_to_move == WHITE)
@@ -183,6 +228,7 @@ void ThreadPool::start_thinking(const Board& board, const Timer& timer)
             else
                 search[i].thread = std::thread(&Search::think<BLACK>, &search[i], board, timer, i);
         }
+#endif
     }
 }
 
@@ -204,11 +250,22 @@ void ThreadPool::main_thread_stopped()
 //-------------------------------------------------
 void ThreadPool::wait(size_t start)
 {
+#if defined(__APPLE__)
+    for (size_t i = start; i < nbrThreads; i++)
+    {
+        if (search[i].thread_active)
+        {
+            pthread_join(search[i].thread, nullptr);
+            search[i].thread_active = false;
+        }
+    }
+#else
     for (size_t i = start; i < nbrThreads; i++)
     {
         if (search[i].thread.joinable())
             search[i].thread.join();
     }
+#endif
 }
 
 //=================================================

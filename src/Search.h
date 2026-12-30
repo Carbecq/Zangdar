@@ -5,6 +5,9 @@
 #include <thread>
 #include <atomic>
 #include <cstring>
+#if defined(__APPLE__)
+#include <pthread.h>
+#endif
 #include "Timer.h"
 #include "Board.h"
 #include "SearchInfo.h"
@@ -25,7 +28,12 @@ public:
     ~Search();
 
     NNUE                nnue;
+#if defined(__APPLE__)
+    pthread_t           thread{};
+    bool                thread_active = false;
+#else
     std::thread         thread;
+#endif
     TranspositionTable* table = nullptr;
     History             history;
 
