@@ -279,6 +279,212 @@ void Board::legal_moves(MoveList& ml) const
 
 }
 
+//=================================================================
+//! \brief  Vérifie en O(1) si un coup est strictement légal
+//!
+//! Équivalent à l'appartenance exacte de "move" à legal_moves<US, ALL>(),
+//! sans générer les coups de la position (évite la génération complète sur
+//! les coupures TT, killers et countermove).
+//!
+//! \param[in]  move  coup encodé sur 32 bits à vérifier
+//!
+//! \return true si le coup est légal dans la position courante
+//-----------------------------------------------------------------
+template <Color US>
+bool Board::is_legal(const MOVE move) const noexcept
+{
+    constexpr Color THEM = ~US;
+
+    if (move == Move::MOVE_NONE || (move >> 27) != 0)
+        return false;
+
+    const SQUARE from = Move::from(move);
+    const SQUARE dest = Move::dest(move);
+    if (from == dest)
+        return false;
+
+    const Piece piece = Move::piece(move);
+    if (piece == Piece::PIECE_NONE || piece != piece_square[from] || Move::color(piece) != US)
+        return false;
+
+    const PieceType pt       = Move::type(piece);
+    const Piece     captured = Move::captured(move);
+    const Piece     promoted = Move::promoted(move);
+    const U32       flags    = Move::flags(move);
+
+    const SQUARE   K          = get_king_square<US>();
+    const Bitboard occupiedBB = occupancy_all();
+    const Bitboard checkersBB = get_status().checkers;
+    const Bitboard pinnedBB   = get_status().pinned[US];
+    const Bitboard fromBB     = SQ::square_BB(from);
+    const Bitboard destBB     = SQ::square_BB(dest);
+
+    //------------------------------------------------------------------
+    //  Coups spéciaux (roque, prise en passant, double poussée)
+    //------------------------------------------------------------------
+    if (flags != Move::FLAG_NONE)
+    {
+        if (promoted != Piece::PIECE_NONE)
+            return false;
+
+        if (flags == Move::FLAG_CASTLE_MASK)
+        {
+            if (pt != PieceType::KING || captured != Piece::PIECE_NONE || checkersBB != 0ULL)
+                return false;
+            if (from != get_king_from<US>())
+                return false;
+
+            if (dest == get_king_dest<US, CastleSide::KING_SIDE>())
+                return can_castle<US, CastleSide::KING_SIDE>()
+                    && BB::empty(get_rook_path<US, CastleSide::KING_SIDE>() & occupiedBB)
+                    && BB::empty(threats_from<THEM>() & get_king_path<US, CastleSide::KING_SIDE>());
+
+            if (dest == get_king_dest<US, CastleSide::QUEEN_SIDE>())
+                return can_castle<US, CastleSide::QUEEN_SIDE>()
+                    && BB::empty(get_rook_path<US, CastleSide::QUEEN_SIDE>() & occupiedBB)
+                    && BB::empty(threats_from<THEM>() & get_king_path<US, CastleSide::QUEEN_SIDE>());
+
+            return false;
+        }
+
+        if (flags == Move::FLAG_ENPASSANT_MASK)
+        {
+            if (pt != PieceType::PAWN || captured != Move::make_piece(THEM, PieceType::PAWN))
+                return false;
+            if (dest != get_status().ep_square || piece_square[dest] != Piece::PIECE_NONE)
+                return false;
+            if ((Attacks::pawn_attacks<THEM>(dest) & fromBB) == 0ULL)
+                return false;
+
+            constexpr int pawn_push = PUSH[US];
+            const SQUARE ep = static_cast<SQUARE>(static_cast<int>(dest) - pawn_push);
+
+            if (checkersBB != 0ULL && checkersBB != SQ::square_BB(ep))
+                return false;
+
+            const Bitboard bq = typePiecesBB[PieceType::BISHOP] | typePiecesBB[PieceType::QUEEN];
+            const Bitboard rq = typePiecesBB[PieceType::ROOK]   | typePiecesBB[PieceType::QUEEN];
+            const Bitboard occ_after = occupiedBB ^ fromBB ^ SQ::square_BB(ep) ^ destBB;
+
+            return !(Attacks::bishop_moves(K, occ_after) & bq & colorPiecesBB[THEM])
+                && !(Attacks::rook_moves(K, occ_after)   & rq & colorPiecesBB[THEM]);
+        }
+
+        if (flags == Move::FLAG_DOUBLE_MASK)
+        {
+            if (pt != PieceType::PAWN || captured != Piece::PIECE_NONE)
+                return false;
+            if (!SQ::is_on_second_rank<US>(from))
+                return false;
+
+            constexpr int pawn_push = PUSH[US];
+            if (static_cast<int>(dest) != static_cast<int>(from) + 2 * pawn_push)
+                return false;
+
+            const SQUARE mid = static_cast<SQUARE>(static_cast<int>(from) + pawn_push);
+            if ((occupiedBB & (SQ::square_BB(mid) | destBB)) != 0ULL)
+                return false;
+
+            if (checkersBB != 0ULL)
+            {
+                if ((checkersBB & (checkersBB - 1)) != 0ULL || (fromBB & pinnedBB) != 0ULL)
+                    return false;
+                return (destBB & squares_between(K, BB::get_lsb(checkersBB))) != 0ULL;
+            }
+
+            return (fromBB & pinnedBB) == 0ULL || (destBB & line_through(from, K)) != 0ULL;
+        }
+
+        // Combinaison de drapeaux invalide
+        return false;
+    }
+
+    //------------------------------------------------------------------
+    //  Coups normaux (drapeau nul)
+    //------------------------------------------------------------------
+    if (captured != piece_square[dest])
+        return false;
+    if (captured != Piece::PIECE_NONE
+        && (Move::color(captured) != THEM || Move::type(captured) == PieceType::KING))
+        return false;
+
+    // Roi
+    if (pt == PieceType::KING)
+    {
+        if (promoted != Piece::PIECE_NONE)
+            return false;
+        if ((Attacks::king_moves(from) & destBB) == 0ULL)
+            return false;
+
+        const Bitboard sliders = typePiecesBB[PieceType::BISHOP]
+                               | typePiecesBB[PieceType::ROOK]
+                               | typePiecesBB[PieceType::QUEEN];
+        if (checkersBB & sliders)
+        {
+            const Bitboard occ_no_king = occupiedBB ^ fromBB;
+            return ((Attacks::pawn_attacks<US>(dest)          & occupancy_cp<THEM, PieceType::PAWN>())
+                  | (Attacks::knight_moves(dest)              & occupancy_cp<THEM, PieceType::KNIGHT>())
+                  | (Attacks::king_moves(dest)                & occupancy_cp<THEM, PieceType::KING>())
+                  | (Attacks::bishop_moves(dest, occ_no_king) & diagonal_sliders<THEM>())
+                  | (Attacks::rook_moves(dest, occ_no_king)   & orthogonal_sliders<THEM>())) == 0ULL;
+        }
+        return BB::empty(threats_from<THEM>() & destBB);
+    }
+
+    // Autres pièces : résolution d'échec et clouage
+    if (checkersBB != 0ULL)
+    {
+        if ((checkersBB & (checkersBB - 1)) != 0ULL || (fromBB & pinnedBB) != 0ULL)
+            return false;
+        const SQUARE checker = BB::get_lsb(checkersBB);
+        if ((destBB & (checkersBB | squares_between(K, checker))) == 0ULL)
+            return false;
+    }
+    else if ((fromBB & pinnedBB) != 0ULL)
+    {
+        if ((destBB & line_through(from, K)) == 0ULL)
+            return false;
+    }
+
+    // Pion
+    if (pt == PieceType::PAWN)
+    {
+        if (SQ::is_on_seventh_rank<US>(from))
+        {
+            if (promoted == Piece::PIECE_NONE || Move::color(promoted) != US)
+                return false;
+            const PieceType ptype = Move::type(promoted);
+            if (ptype < PieceType::KNIGHT || ptype > PieceType::QUEEN)
+                return false;
+        }
+        else if (promoted != Piece::PIECE_NONE)
+        {
+            return false;
+        }
+
+        if (captured != Piece::PIECE_NONE)
+            return (Attacks::pawn_attacks<US>(from) & destBB) != 0ULL;
+
+        constexpr int pawn_push = PUSH[US];
+        return static_cast<int>(dest) == static_cast<int>(from) + pawn_push;
+    }
+
+    // Cavalier, Fou, Tour, Dame
+    if (promoted != Piece::PIECE_NONE)
+        return false;
+
+    if (pt == PieceType::KNIGHT)
+        return (Attacks::knight_moves(from) & destBB) != 0ULL;
+    if (pt == PieceType::BISHOP)
+        return (Attacks::bishop_moves(from, occupiedBB) & destBB) != 0ULL;
+    if (pt == PieceType::ROOK)
+        return (Attacks::rook_moves(from, occupiedBB) & destBB) != 0ULL;
+    if (pt == PieceType::QUEEN)
+        return ((Attacks::bishop_moves(from, occupiedBB) | Attacks::rook_moves(from, occupiedBB)) & destBB) != 0ULL;
+
+    return false;
+}
+
 // Explicit instantiations.
 template void Board::legal_moves<WHITE, MoveGenType::NOISY>(MoveList& ml) const ;
 template void Board::legal_moves<BLACK, MoveGenType::NOISY>(MoveList& ml) const ;
@@ -288,3 +494,6 @@ template void Board::legal_moves<BLACK, MoveGenType::QUIET>(MoveList& ml) const 
 
 template void Board::legal_moves<WHITE, MoveGenType::ALL>(MoveList& ml) const ;
 template void Board::legal_moves<BLACK, MoveGenType::ALL>(MoveList& ml) const ;
+
+template bool Board::is_legal<WHITE>(const MOVE move) const noexcept;
+template bool Board::is_legal<BLACK>(const MOVE move) const noexcept;

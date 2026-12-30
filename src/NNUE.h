@@ -73,12 +73,14 @@ constexpr int FT_SHIFT = 10;    // décalage du produit par paires (résultat �
 constexpr float L1_MUL = float(1 << FT_SHIFT) / float(QA * QA * QB);
 
 // Pas de débordement dans Dpbusdx2 sans VNNI (cf. Alexandria) ; la borne ±1,98
-// des poids L1 est imposée à l'entraînement (scripts bullet zangdar_*_ml*.rs)
+// des poids L1 est imposée à l'entraînement (scripts bullet zangdar_*_ml*.rs).
+// Les sorties FT tiennent aussi dans [0, 127] (utilisé par NnzMask et NEON sdot/smull).
 static_assert(127 * ((QA * QA) >> FT_SHIFT) * 4 <= 32767);
+static_assert(((QA * QA) >> FT_SHIFT) <= 127);
 
-// Couches L1 à L3 en SIMD : SSSE3 minimum (maddubs). En sse2, seul l'accumulateur
-// est en SIMD ; L1 à L3 sont scalaires, poids L1 dans l'ordre du fichier.
-#if defined(USE_SIMD) && (defined(__SSSE3__) || defined(__AVX2__) || (defined(__AVX512F__) && defined(__AVX512BW__)))
+// Couches L1 à L3 en SIMD : SSSE3 minimum (maddubs) ou NEON AArch64. En sse2,
+// seul l'accumulateur est en SIMD ; L1 à L3 sont scalaires, poids L1 dans l'ordre du fichier.
+#if defined(USE_SIMD) && (defined(__SSSE3__) || defined(__AVX2__) || (defined(__AVX512F__) && defined(__AVX512BW__)) || (defined(__ARM_NEON) && (defined(__aarch64__) || defined(_M_ARM64))))
   #define NNUE_DENSE_SIMD
 #endif
 
