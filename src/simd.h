@@ -4,13 +4,16 @@
 /*  Wrappers SIMD portables (AVX-512 / AVX2 / SSE2 / NEON) pour l'inférence NNUE.
  *
  *      Vepi16, Vepi32 : vecteurs d'entiers 16 et 32 bits (accumulateur)
- *      Vepi8, Vps     : octets et float, couches L1 à L3 (SSSE3, AVX2, AVX-512)
+ *      Vepi8, Vps     : octets et float, couches L1 à L3 (SSSE3, AVX2, AVX-512, NEON AArch64)
  *
  *  Largeur : 512 bits en AVX-512, 256 en AVX2, 128 en SSE2 et NEON.
  *  Chargements alignés : ALIGN vaut 64 (NNUE.h), ce qui convient à toutes les ISA.
  */
 
 #if defined USE_SIMD
+
+#include <cstddef>
+#include <cstdint>
 
 #if defined(__ARM_NEON)
 #include <arm_neon.h>
@@ -124,22 +127,19 @@ inline Vepi16 Clip(Vepi16 vector, int l1q) {
 //  Pipeline dense multi-couches (FT pairwise → L1 int8 → L2/L3 float)
 //---------------------------------------------------------------------
 
-using Vepi8 = __m512i;
-using Vps   = __m512;
+using Vepi8      = __m512i;
+using Vps        = __m512;
+using Vepi16_128 = __m128i;
 
 //! \brief  min élément par élément de 2 vecteurs I16 (sans le max(0) de Clip)
 inline Vepi16 MinEpi16(Vepi16 v1, Vepi16 v2) {
     return _mm512_min_epi16(v1, v2);
 }
 
-//! \brief  Multiplication I16 en gardant les 16 bits HAUTS du produit 32 bits (signée)
-inline Vepi16 MulhiEpi16(Vepi16 v1, Vepi16 v2) {
-    return _mm512_mulhi_epi16(v1, v2);
-}
-
-//! \brief  Décalage logique à gauche de chaque I16
-inline Vepi16 SlliEpi16(Vepi16 v, int shift) {
-    return _mm512_slli_epi16(v, shift);
+//! \brief  Calcule (v1 × v2) >> Shift élément par élément (v1 ∈ [0, QA], v2 I16 signé)
+template <int Shift>
+inline Vepi16 MulShiftEpi16(Vepi16 v1, Vepi16 v2) {
+    return _mm512_mulhi_epi16(_mm512_slli_epi16(v1, 16 - Shift), v2);
 }
 
 //! \brief  Pack de 2 vecteurs I16 en un vecteur U8 avec saturation [0, 255].
@@ -149,8 +149,8 @@ inline Vepi8 PackusEpi16(Vepi16 v1, Vepi16 v2) {
     return _mm512_packus_epi16(v1, v2);
 }
 
-//! \brief  Construit un vecteur I32 dont tous les éléments valent num (broadcast 4 octets)
-inline Vepi32 BroadcastEpi32(int32_t num) {
+//! \brief  Construit un vecteur d'octets répliquant un bloc de 4 octets (num)
+inline Vepi8 BroadcastEpi32(int32_t num) {
     return _mm512_set1_epi32(num);
 }
 
@@ -169,6 +169,20 @@ inline void StoreEpi8(void* memory_address, Vepi8 vector) {
 inline uint32_t NnzMask(Vepi8 v) {
     return _mm512_cmpgt_epi32_mask(v, _mm512_setzero_si512());
 }
+
+constexpr size_t kNnzBytes  = 2 * sizeof(Vepi8);
+constexpr int    kNnzChunks = int(kNnzBytes / sizeof(int32_t));
+
+//! \brief  Masque des blocs de 4 octets non nuls sur kNnzBytes octets (32 bits)
+inline uint32_t NnzMaskChunk(const uint8_t* in) {
+    return NnzMask(LoadEpi8(in)) | (NnzMask(LoadEpi8(in + sizeof(Vepi8))) << (kNnzChunks / 2));
+}
+
+inline Vepi16_128 ZeroEpi16_128()                              { return _mm_setzero_si128(); }
+inline Vepi16_128 SetEpi16_128(int num)                        { return _mm_set1_epi16(num); }
+inline Vepi16_128 LoaduEpi16_128(const uint16_t* mem)          { return _mm_loadu_si128(reinterpret_cast<const __m128i*>(mem)); }
+inline void       StoreuEpi16_128(uint16_t* mem, Vepi16_128 v) { _mm_storeu_si128(reinterpret_cast<__m128i*>(mem), v); }
+inline Vepi16_128 AddEpi16_128(Vepi16_128 v1, Vepi16_128 v2)   { return _mm_add_epi16(v1, v2); }
 
 //! \brief  sum += dot4(u, w) par lane I32 (u = U8, w = I8).
 //! VNNI : 1 instruction ; sinon fallback maddubs+madd (3 instructions).
@@ -308,22 +322,19 @@ inline Vepi16 Clip(Vepi16 vector, int l1q) {
 //  Pipeline dense multi-couches (FT pairwise → L1 int8 → L2/L3 float)
 //---------------------------------------------------------------------
 
-using Vepi8 = __m256i;
-using Vps   = __m256;
+using Vepi8      = __m256i;
+using Vps        = __m256;
+using Vepi16_128 = __m128i;
 
 //! \brief  min élément par élément de 2 vecteurs I16 (sans le max(0) de Clip)
 inline Vepi16 MinEpi16(Vepi16 v1, Vepi16 v2) {
     return _mm256_min_epi16(v1, v2);
 }
 
-//! \brief  Multiplication I16 en gardant les 16 bits HAUTS du produit 32 bits (signée)
-inline Vepi16 MulhiEpi16(Vepi16 v1, Vepi16 v2) {
-    return _mm256_mulhi_epi16(v1, v2);
-}
-
-//! \brief  Décalage logique à gauche de chaque I16
-inline Vepi16 SlliEpi16(Vepi16 v, int shift) {
-    return _mm256_slli_epi16(v, shift);
+//! \brief  Calcule (v1 × v2) >> Shift élément par élément (v1 ∈ [0, QA], v2 I16 signé)
+template <int Shift>
+inline Vepi16 MulShiftEpi16(Vepi16 v1, Vepi16 v2) {
+    return _mm256_mulhi_epi16(_mm256_slli_epi16(v1, 16 - Shift), v2);
 }
 
 //! \brief  Pack de 2 vecteurs I16 en un vecteur U8 avec saturation [0, 255].
@@ -333,8 +344,8 @@ inline Vepi8 PackusEpi16(Vepi16 v1, Vepi16 v2) {
     return _mm256_packus_epi16(v1, v2);
 }
 
-//! \brief  Construit un vecteur I32 dont tous les éléments valent num (broadcast 4 octets)
-inline Vepi32 BroadcastEpi32(int32_t num) {
+//! \brief  Construit un vecteur d'octets répliquant un bloc de 4 octets (num)
+inline Vepi8 BroadcastEpi32(int32_t num) {
     return _mm256_set1_epi32(num);
 }
 
@@ -353,6 +364,20 @@ inline void StoreEpi8(void* memory_address, Vepi8 vector) {
 inline uint32_t NnzMask(Vepi8 v) {
     return _mm256_movemask_ps(_mm256_castsi256_ps(_mm256_cmpgt_epi32(v, _mm256_setzero_si256())));
 }
+
+constexpr size_t kNnzBytes  = 2 * sizeof(Vepi8);
+constexpr int    kNnzChunks = int(kNnzBytes / sizeof(int32_t));
+
+//! \brief  Masque des blocs de 4 octets non nuls sur kNnzBytes octets (16 bits)
+inline uint32_t NnzMaskChunk(const uint8_t* in) {
+    return NnzMask(LoadEpi8(in)) | (NnzMask(LoadEpi8(in + sizeof(Vepi8))) << (kNnzChunks / 2));
+}
+
+inline Vepi16_128 ZeroEpi16_128()                              { return _mm_setzero_si128(); }
+inline Vepi16_128 SetEpi16_128(int num)                        { return _mm_set1_epi16(num); }
+inline Vepi16_128 LoaduEpi16_128(const uint16_t* mem)          { return _mm_loadu_si128(reinterpret_cast<const __m128i*>(mem)); }
+inline void       StoreuEpi16_128(uint16_t* mem, Vepi16_128 v) { _mm_storeu_si128(reinterpret_cast<__m128i*>(mem), v); }
+inline Vepi16_128 AddEpi16_128(Vepi16_128 v1, Vepi16_128 v2)   { return _mm_add_epi16(v1, v2); }
 
 //! \brief  sum += dot4(u, w) par lane I32 (u = U8, w = I8).
 //! Pas de VNNI en AVX2 → fallback maddubs+madd (3 instructions).
@@ -486,22 +511,19 @@ inline Vepi16 Clip(Vepi16 vector, int l1q) {
 //---------------------------------------------------------------------
 #if defined(__SSSE3__)
 
-using Vepi8 = __m128i;
-using Vps   = __m128;
+using Vepi8      = __m128i;
+using Vps        = __m128;
+using Vepi16_128 = __m128i;
 
 //! \brief  min élément par élément de 2 vecteurs I16 (sans le max(0) de Clip)
 inline Vepi16 MinEpi16(Vepi16 v1, Vepi16 v2) {
     return _mm_min_epi16(v1, v2);
 }
 
-//! \brief  Multiplication I16 en gardant les 16 bits HAUTS du produit 32 bits (signée)
-inline Vepi16 MulhiEpi16(Vepi16 v1, Vepi16 v2) {
-    return _mm_mulhi_epi16(v1, v2);
-}
-
-//! \brief  Décalage logique à gauche de chaque I16
-inline Vepi16 SlliEpi16(Vepi16 v, int shift) {
-    return _mm_slli_epi16(v, shift);
+//! \brief  Calcule (v1 × v2) >> Shift élément par élément (v1 ∈ [0, QA], v2 I16 signé)
+template <int Shift>
+inline Vepi16 MulShiftEpi16(Vepi16 v1, Vepi16 v2) {
+    return _mm_mulhi_epi16(_mm_slli_epi16(v1, 16 - Shift), v2);
 }
 
 //! \brief  Pack de 2 vecteurs I16 en un vecteur U8 avec saturation [0, 255].
@@ -510,8 +532,8 @@ inline Vepi8 PackusEpi16(Vepi16 v1, Vepi16 v2) {
     return _mm_packus_epi16(v1, v2);
 }
 
-//! \brief  Construit un vecteur I32 dont tous les éléments valent num (broadcast 4 octets)
-inline Vepi32 BroadcastEpi32(int32_t num) {
+//! \brief  Construit un vecteur d'octets répliquant un bloc de 4 octets (num)
+inline Vepi8 BroadcastEpi32(int32_t num) {
     return _mm_set1_epi32(num);
 }
 
@@ -530,6 +552,20 @@ inline void StoreEpi8(void* memory_address, Vepi8 vector) {
 inline uint32_t NnzMask(Vepi8 v) {
     return _mm_movemask_ps(_mm_castsi128_ps(_mm_cmpgt_epi32(v, _mm_setzero_si128())));
 }
+
+constexpr size_t kNnzBytes  = 2 * sizeof(Vepi8);
+constexpr int    kNnzChunks = int(kNnzBytes / sizeof(int32_t));
+
+//! \brief  Masque des blocs de 4 octets non nuls sur kNnzBytes octets (8 bits)
+inline uint32_t NnzMaskChunk(const uint8_t* in) {
+    return NnzMask(LoadEpi8(in)) | (NnzMask(LoadEpi8(in + sizeof(Vepi8))) << (kNnzChunks / 2));
+}
+
+inline Vepi16_128 ZeroEpi16_128()                              { return _mm_setzero_si128(); }
+inline Vepi16_128 SetEpi16_128(int num)                        { return _mm_set1_epi16(num); }
+inline Vepi16_128 LoaduEpi16_128(const uint16_t* mem)          { return _mm_loadu_si128(reinterpret_cast<const __m128i*>(mem)); }
+inline void       StoreuEpi16_128(uint16_t* mem, Vepi16_128 v) { _mm_storeu_si128(reinterpret_cast<__m128i*>(mem), v); }
+inline Vepi16_128 AddEpi16_128(Vepi16_128 v1, Vepi16_128 v2)   { return _mm_add_epi16(v1, v2); }
 
 //! \brief  sum += dot4(u, w) par lane I32 (u = U8, w = I8) : maddubs + madd, comme en AVX2
 inline Vepi32 DpbusdEpi32(Vepi32 sum, Vepi8 u, Vepi8 w) {
@@ -656,6 +692,139 @@ inline Vepi16 SubEpi16(Vepi16 v1, Vepi16 v2) {
 inline Vepi16 Clip(Vepi16 vector, int l1q) {
     return vminq_s16(vmaxq_s16(vector, ZeroEpi16()), SetEpi16(l1q));
 }
+
+//---------------------------------------------------------------------
+//  Pipeline dense multi-couches en 128 bits (AArch64 NEON)
+//---------------------------------------------------------------------
+#if defined(__aarch64__) || defined(_M_ARM64)
+
+using Vepi8      = int8x16_t;
+using Vps        = float32x4_t;
+using Vepi16_128 = uint16x8_t;
+
+//! \brief  min élément par élément de 2 vecteurs I16 (sans le max(0) de Clip)
+inline Vepi16 MinEpi16(Vepi16 v1, Vepi16 v2) {
+    return vminq_s16(v1, v2);
+}
+
+//! \brief  Calcule (v1 × v2) >> Shift élément par élément (v1 ∈ [0, QA], v2 I16 signé).
+//! sqdmulh calcule (2 × a × b) >> 16 : avec a = v1 << (15 − Shift), le facteur 2
+//! complète le décalage sans saturation (a ∈ [0, 8160] pour QA = 255, Shift = 10).
+template <int Shift>
+inline Vepi16 MulShiftEpi16(Vepi16 v1, Vepi16 v2) {
+    static_assert(Shift > 0 && Shift < 16);
+    return vqdmulhq_s16(vshlq_n_s16(v1, 15 - Shift), v2);
+}
+
+//! \brief  Pack de 2 vecteurs I16 en un vecteur d'octets avec saturation [0, 255].
+//! Un seul bloc de 128 bits : l'ordre des octets est conservé (packus_source = identité).
+inline Vepi8 PackusEpi16(Vepi16 v1, Vepi16 v2) {
+    return vreinterpretq_s8_u8(vqmovun_high_s16(vqmovun_s16(v1), v2));
+}
+
+//! \brief  Construit un vecteur d'octets répliquant un bloc de 4 octets (num)
+inline Vepi8 BroadcastEpi32(int32_t num) {
+    return vreinterpretq_s8_s32(vdupq_n_s32(num));
+}
+
+//! \brief  Charge 16 octets depuis mémoire
+inline Vepi8 LoadEpi8(const void* memory_address) {
+    return vld1q_s8(reinterpret_cast<const int8_t*>(memory_address));
+}
+
+//! \brief  Stocke 16 octets en mémoire
+inline void StoreEpi8(void* memory_address, Vepi8 vector) {
+    vst1q_s8(reinterpret_cast<int8_t*>(memory_address), vector);
+}
+
+constexpr size_t kNnzBytes  = 8 * sizeof(Vepi8);
+constexpr int    kNnzChunks = int(kNnzBytes / sizeof(int32_t));
+
+//! \brief  Masque des blocs de 4 octets non nuls sur 128 octets (32 bits, 1 transfert NEON→GPR)
+inline uint32_t NnzMaskChunk(const uint8_t* in) {
+    static constexpr uint8_t kBitMask[16] = {
+        1, 2, 4, 8, 16, 32, 64, 128,
+        1, 2, 4, 8, 16, 32, 64, 128
+    };
+    const uint8x16_t bit_mask = vld1q_u8(kBitMask);
+
+    const auto cmp_nz = [&](size_t off) -> uint32x4_t {
+        const uint32x4_t v = vreinterpretq_u32_s8(LoadEpi8(in + off));
+        return vtstq_u32(v, v);
+    };
+
+    const uint16x8_t p01 = vuzp1q_u16(vreinterpretq_u16_u32(cmp_nz(0)),   vreinterpretq_u16_u32(cmp_nz(16)));
+    const uint16x8_t p23 = vuzp1q_u16(vreinterpretq_u16_u32(cmp_nz(32)),  vreinterpretq_u16_u32(cmp_nz(48)));
+    const uint16x8_t p45 = vuzp1q_u16(vreinterpretq_u16_u32(cmp_nz(64)),  vreinterpretq_u16_u32(cmp_nz(80)));
+    const uint16x8_t p67 = vuzp1q_u16(vreinterpretq_u16_u32(cmp_nz(96)),  vreinterpretq_u16_u32(cmp_nz(112)));
+
+    const uint8x16_t b0  = vandq_u8(vuzp1q_u8(vreinterpretq_u8_u16(p01), vreinterpretq_u8_u16(p23)), bit_mask);
+    const uint8x16_t b1  = vandq_u8(vuzp1q_u8(vreinterpretq_u8_u16(p45), vreinterpretq_u8_u16(p67)), bit_mask);
+
+    const uint8x16_t s1  = vpaddq_u8(b0, b1);
+    const uint8x16_t s2  = vpaddq_u8(s1, s1);
+    const uint8x16_t s3  = vpaddq_u8(s2, s2);
+#if defined(__AARCH64EB__)
+    return static_cast<uint32_t>(vgetq_lane_u8(s3, 0))
+         | (static_cast<uint32_t>(vgetq_lane_u8(s3, 1)) << 8)
+         | (static_cast<uint32_t>(vgetq_lane_u8(s3, 2)) << 16)
+         | (static_cast<uint32_t>(vgetq_lane_u8(s3, 3)) << 24);
+#else
+    return vgetq_lane_u32(vreinterpretq_u32_u8(s3), 0);
+#endif
+}
+
+inline Vepi16_128 ZeroEpi16_128()                              { return vdupq_n_u16(0); }
+inline Vepi16_128 SetEpi16_128(int num)                        { return vdupq_n_u16(static_cast<uint16_t>(num)); }
+inline Vepi16_128 LoaduEpi16_128(const uint16_t* mem)          { return vld1q_u16(mem); }
+inline void       StoreuEpi16_128(uint16_t* mem, Vepi16_128 v) { vst1q_u16(mem, v); }
+inline Vepi16_128 AddEpi16_128(Vepi16_128 v1, Vepi16_128 v2)   { return vaddq_u16(v1, v2); }
+
+//! \brief  sum += dot4(u, w) par lane I32 (u = U8 ≤ 63, w = I8).
+//! i8mm : usdot (1 instruction) ; dotprod : sdot (1 instruction, valide car u ≤ 127) ;
+//! ARMv8-A de base : smull/smull2 + addp + sadalp.
+inline Vepi32 DpbusdEpi32(Vepi32 sum, Vepi8 u, Vepi8 w) {
+#if defined(__ARM_FEATURE_MATMUL_INT8)
+    return vusdotq_s32(sum, vreinterpretq_u8_s8(u), w);
+#elif defined(__ARM_FEATURE_DOTPROD)
+    return vdotq_s32(sum, u, w);
+#else
+    const int16x8_t p_lo = vmull_s8(vget_low_s8(u), vget_low_s8(w));
+    const int16x8_t p_hi = vmull_high_s8(u, w);
+    return vpadalq_s16(sum, vpaddq_s16(p_lo, p_hi));
+#endif
+}
+
+//! \brief  Variante ×2 : sum += dot4(u0,w0) + dot4(u1,w1).
+//! En ARMv8-A de base, cumule les 2 produits en I16 avant addp + sadalp
+//! (|somme de 4 termes| ≤ 4 × 63 × 128 = 32256 ≤ 32767 : pas de débordement I16).
+inline Vepi32 Dpbusdx2Epi32(Vepi32 sum, Vepi8 u0, Vepi8 w0, Vepi8 u1, Vepi8 w1) {
+#if defined(__ARM_FEATURE_MATMUL_INT8)
+    return vusdotq_s32(vusdotq_s32(sum, vreinterpretq_u8_s8(u0), w0), vreinterpretq_u8_s8(u1), w1);
+#elif defined(__ARM_FEATURE_DOTPROD)
+    return vdotq_s32(vdotq_s32(sum, u0, w0), u1, w1);
+#else
+    int16x8_t p_lo = vmull_s8(vget_low_s8(u0), vget_low_s8(w0));
+    p_lo           = vmlal_s8(p_lo, vget_low_s8(u1), vget_low_s8(w1));
+    int16x8_t p_hi = vmull_high_s8(u0, w0);
+    p_hi           = vmlal_high_s8(p_hi, u1, w1);
+    return vpadalq_s16(sum, vpaddq_s16(p_lo, p_hi));
+#endif
+}
+
+//--- Vecteurs float (couches L1→L2→L3 en float après déquantification ; pas de FMA) ---
+
+inline Vps   ZeroPs()                          { return vdupq_n_f32(0.0f); }
+inline Vps   SetPs(float num)                  { return vdupq_n_f32(num); }
+inline Vps   LoadPs(const float* mem)          { return vld1q_f32(mem); }
+inline void  StorePs(float* mem, Vps v)        { vst1q_f32(mem, v); }
+inline Vps   MinPs(Vps v1, Vps v2)             { return vminq_f32(v1, v2); }
+inline Vps   MaxPs(Vps v1, Vps v2)             { return vmaxq_f32(v1, v2); }
+inline Vps   MulPs(Vps v1, Vps v2)             { return vmulq_f32(v1, v2); }
+inline Vps   AddPs(Vps v1, Vps v2)             { return vaddq_f32(v1, v2); }
+inline Vps   CvtEpi32Ps(Vepi32 v)              { return vcvtq_f32_s32(v); }
+
+#endif // __aarch64__ || _M_ARM64
 
 #endif
 
