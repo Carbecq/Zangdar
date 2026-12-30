@@ -211,6 +211,15 @@ public:
             legal_moves<BLACK, MGType>(ml);
     }
     template<Color C, MoveGenType MGType> void legal_moves(MoveList &ml) const ;
+
+    //! \brief  Vérifie en O(1) la légalité complète d'un coup pour le camp au trait
+    //! \param[in]  move  coup encodé sur 32 bits à vérifier
+    //! \return true si le coup est strictement légal dans la position courante
+    [[nodiscard]] bool is_legal(const MOVE move) const noexcept
+    {
+        return (turn() == WHITE) ? is_legal<WHITE>(move) : is_legal<BLACK>(move);
+    }
+    template<Color C> [[nodiscard]] bool is_legal(const MOVE move) const noexcept;
     template<Color C> void apply_token(const std::string &token) ;
 
     //==============================================

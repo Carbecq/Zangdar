@@ -14,8 +14,6 @@ MovePicker::MovePicker(Board& _board, const History& _history, const SearchInfo 
     history(_history),
     info(_info),
     stage(STAGE_TABLE),
-    gen_noisy(false),
-    gen_quiet(false),
     threshold(_threshold),
     tt_move(_ttMove),
     killer1(_killer1),
@@ -50,8 +48,7 @@ MLMove MovePicker::next_move(bool skipQuiets)
 
     case STAGE_GENERATE_NOISY:
 
-        // Génère les coups tactiques et les évalue. Si le test du coup de la
-        // table les a déjà produits, generate_noisy ne fait rien.
+        // Génère les coups tactiques et les évalue.
         // Cette étape n'est qu'un helper : on passe directement à la suivante.
 
         generate_noisy();
@@ -142,9 +139,7 @@ MLMove MovePicker::next_move(bool skipQuiets)
 
     case STAGE_GENERATE_QUIET:
 
-        // Génère les coups tranquilles et les évalue. Le test de légalité des
-        // killers ou du coup de la table peut les avoir déjà produits ; le
-        // scoring, lui, n'a lieu qu'ici, et cette étape ne s'exécute qu'une fois.
+        // Génère les coups tranquilles et les évalue.
         if (!skipQuiets)
         {
             generate_quiet();
@@ -332,73 +327,33 @@ void MovePicker::shift_bad(size_t idx)
 
 
 //==================================================================
-//! \brief  Génère les coups tactiques, si ce n'est pas déjà fait
+//! \brief  Génère les coups tactiques
 //------------------------------------------------------------------
 void MovePicker::generate_noisy()
 {
-    if (gen_noisy)
-        return;
-
     if (board.turn() == WHITE)
         board.legal_moves<WHITE, MoveGenType::NOISY>(mln);
     else
         board.legal_moves<BLACK, MoveGenType::NOISY>(mln);
-    gen_noisy = true;
 }
 
 //==================================================================
-//! \brief  Génère les coups tranquilles, si ce n'est pas déjà fait
+//! \brief  Génère les coups tranquilles
 //------------------------------------------------------------------
 void MovePicker::generate_quiet()
 {
-    if (gen_quiet)
-        return;
-
     if (board.turn() == WHITE)
         board.legal_moves<WHITE, MoveGenType::QUIET>(mlq);
     else
         board.legal_moves<BLACK, MoveGenType::QUIET>(mlq);
-    gen_quiet = true;
-}
-
-//==================================================================
-//! \brief  Génère les deux listes d'un coup, par une seule passe ALL
-//!
-//! On est sur que legal_moves<ALL> = legal_moves<QUIET> + legal_moves<NOISY>
-//! On peut tout faire en une seule passe.
-//------------------------------------------------------------------
-void MovePicker::generate_all()
-{
-    if (gen_noisy && gen_quiet)
-        return;
-    assert(!gen_noisy && !gen_quiet);   // appelé seulement avant toute génération
-
-    if (board.turn() == WHITE)
-        board.legal_moves<WHITE, MoveGenType::ALL>(mln);
-    else
-        board.legal_moves<BLACK, MoveGenType::ALL>(mln);
-
-    // partition stable : l'indice d'écriture ne dépasse jamais celui de lecture
-    mlq.clear();
-    size_t w = 0;
-    for (size_t i = 0; i < mln.count; i++)
-    {
-        if (Move::is_tactical(mln.mlmoves[i].move))
-            mln.mlmoves[w++] = mln.mlmoves[i];
-        else
-            mlq.mlmoves[mlq.count++] = mln.mlmoves[i];
-    }
-    mln.count = w;
-
-    gen_noisy = gen_quiet = true;
 }
 
 //==================================================================
 //! \brief  Vérification de la légalité du coup de la table
 //!
 //! Le coup vient de la table de transposition : il peut être tactique ou
-//! tranquille, et il peut être corrompu.
-//! Il faut donc le confronter à la liste légale complète.
+//! tranquille, et il peut être corrompu. Vérifié en O(1) sans générer
+//! les coups de la position.
 //!
 //! \param[in]  move  coup à vérifier
 //!
@@ -407,40 +362,14 @@ void MovePicker::generate_all()
 bool MovePicker::is_legal(MOVE move)
 {
     assert(move != Move::MOVE_NULL);
-
-    // coup non initialisé
-    if (move == Move::MOVE_NONE)
-        return false;
-
-    // pièce non initialisée
-    SQUARE from = Move::from(move);
-    if (board.piece_at(from) == Piece::PIECE_NONE)
-        return false;
-
-    // la couleur de la pièce est fausse
-    if (Move::color(board.piece_at(from)) != board.turn())
-        return false;
-
-    generate_all();
-
-    // coup tactique ?
-    for (size_t n=0; n<mln.count; n++)
-        if (mln.mlmoves[n].move == move)
-            return true;
-
-    // coup tranquille ?
-    for (size_t n=0; n<mlq.count; n++)
-        if (mlq.mlmoves[n].move == move)
-            return true;
-
-    // pas trouvé
-    return false;
+    return board.is_legal(move);
 }
 
 //==================================================================
 //! \brief  Vérification de la légalité d'un killer ou du counter move
 //!
-//! On est sur que c'est un coup tranquille.
+//! On est sur que c'est un coup tranquille. Vérifié en O(1) sans générer
+//! les coups tranquilles.
 //!
 //! \param[in]  move  coup à vérifier
 //!
@@ -459,20 +388,5 @@ bool MovePicker::is_legal_quiet(MOVE move)
     if (Move::is_tactical(move))
         return false;
 
-    // pièce non initialisée
-    SQUARE from = Move::from(move);
-    if (board.piece_at(from) == Piece::PIECE_NONE)
-        return false;
-
-    // la couleur de la pièce est fausse
-    if (Move::color(board.piece_at(from)) != board.turn())
-        return false;
-
-    generate_quiet();
-
-    for (size_t n=0; n<mlq.count; n++)
-        if (mlq.mlmoves[n].move == move)
-            return true;
-
-    return false;
+    return board.is_legal(move);
 }

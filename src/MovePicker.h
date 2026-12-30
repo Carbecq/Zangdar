@@ -51,11 +51,8 @@ private:
 
     void    generate_noisy();
     void    generate_quiet();
-    void    generate_all();
 
     int     stage;         // étape courante du sélecteur
-    bool    gen_noisy;     // a-t-on déjà généré les coups tactiques ?
-    bool    gen_quiet;     // a-t-on déjà généré les coups tranquilles ?
     int     threshold;     // seuil SEE d'une bonne prise
 
     MOVE tt_move = Move::MOVE_NONE;
