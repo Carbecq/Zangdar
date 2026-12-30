@@ -105,7 +105,7 @@ int Search::quiescence(Board& board, Timer& timer, int alpha, int beta, SearchIn
     }
     else
     {
-        static_eval = -MATE + si->ply; // idée de Koivisto
+        static_eval = -MATE + si->ply;
     }
 
     int  best_score = static_eval;

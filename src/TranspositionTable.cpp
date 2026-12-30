@@ -235,7 +235,6 @@ void TranspositionTable::store(U64 key, MOVE move, int score, int eval, int boun
          || replace->relative_age(tt_age)           // replace->age() != tt_age
          || depth + 3 + 2*pv > replace->depth()))
     {
-        // idée de Sirius, Stockfish et Ethereal
         // Préserve le coup existant pour la même position
         // Ne pas écraser le coup s'il n'y a pas de nouveau meilleur coup
         if (move != Move::MOVE_NONE || replace->key16 != key16)
@@ -299,7 +298,7 @@ int TranspositionTable::hash_full() const
     {
         for (size_t j=0; j<CLUSTER_SIZE; j++)
         {
-            // toute entrée de la recherche en cours, éval statique comprise (comme Stockfish)
+            // toute entrée de la recherche en cours, éval statique comprise
             if (   !tt_entries[i].entries[j].empty()
                    && tt_entries[i].entries[j].age() == tt_age
                    )

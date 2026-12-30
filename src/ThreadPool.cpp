@@ -231,7 +231,7 @@ void ThreadPool::quit()
 
 //=================================================
 //! \brief  Retourne l'index de la meilleure thread
-//! Sélection par vote (schéma Stockfish / Berserk)
+//! Sélection par vote
 //!
 //! \return Indice de la thread retenue
 //-------------------------------------------------

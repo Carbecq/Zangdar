@@ -701,7 +701,7 @@ public:
     //-----------------------------------------------------------------------------
     [[nodiscard]] inline bool is_draw(int ply) const noexcept { return ((is_repetition(ply) || fiftymoves())); }
 
-    //! \brief  Matériel insuffisant : KvK, KvN, KvB, KvNN (comme Ethereal). Utilisé par le datagen seulement
+    //! \brief  Matériel insuffisant : KvK, KvN, KvB, KvNN. Utilisé par le datagen seulement
     [[nodiscard]] inline bool is_insufficient_material() const noexcept
     {
         if (occupancy_p<PieceType::PAWN>() | occupancy_p<PieceType::ROOK>() | occupancy_p<PieceType::QUEEN>())

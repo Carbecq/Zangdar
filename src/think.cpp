@@ -189,7 +189,6 @@ int Search::aspiration_window(Board& board, Timer& timer, SearchInfo* si, int pr
         else if(score >= beta)
         {
             beta  = std::min(score + delta, SCORE_INFINITE);
-            // idée de Berserk
             if (abs(score) < TBWIN_IN_X)
                 depth = std::max(depth-1, 1);
         }
@@ -429,7 +428,7 @@ int Search::alpha_beta(Board& board, Timer& timer, int alpha, int beta, int dept
 
 
     //---------------------------------------------------------------------
-    //  HINDSIGHT EXTENSION / REDUCTION (idée de Berserk 14, aussi Hobbes, Raphael)
+    //  HINDSIGHT EXTENSION / REDUCTION
     //---------------------------------------------------------------------
     // > 0 : le coup adverse précédent a dégradé sa position (évals de deux plies consécutifs)
     const int opp_worsening_rate = (isRoot || isInCheck)
@@ -518,8 +517,8 @@ int Search::alpha_beta(Board& board, Timer& timer, int alpha, int beta, int dept
             // Cutoff
             if (null_score >= beta)
             {
-                // (Stockfish) : on ne retourne pas un score proche du mat
-                //               car ce score ne serait pas prouvé
+                // On ne retourne pas un score proche du mat,
+                // car ce score ne serait pas prouvé
                 return(null_score >= TBWIN_IN_X ? beta : null_score);
             }
             // Hindsight NMP (idée de Clover 9.1) : le parent nous a réduits en LMR, mais le
@@ -546,7 +545,7 @@ int Search::alpha_beta(Board& board, Timer& timer, int alpha, int beta, int dept
             const int pb_depth = depth - Tunable::ProbcutReduction;
 
             // Seuil SEE : la capture doit pouvoir combler l'écart entre l'éval
-            // statique et betaCut (idée Ethereal / Berserk)
+            // statique et betaCut
             MovePicker movePicker(board, history, si, Move::MOVE_NONE, Move::MOVE_NONE, Move::MOVE_NONE, Move::MOVE_NONE,
                                   std::max(1, (betaCut - static_eval) * Tunable::ProbCutSeeScale / 16));
             MOVE pbMove;

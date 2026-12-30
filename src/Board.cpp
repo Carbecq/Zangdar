@@ -243,8 +243,8 @@ bool Board::upcoming_repetition(int ply) const
 {
     // Adapté d'Obsidian
 
-    // La fenetre ne doit pas enjamber un null move : un cycle dont le chemin
-    // passe par un coup illegal n'est pas une repetition. Idee de Stockfish.
+    // La fenêtre ne doit pas enjamber un null move : un cycle dont le chemin
+    // passe par un coup illégal n'est pas une répétition. Idée de Stockfish.
     const auto distance = std::min({get_fiftymove_counter(),
                                     static_cast<int>(statusHistory.size()-1),
                                     get_status().plies_from_null});

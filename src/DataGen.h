@@ -36,7 +36,7 @@ private:
 
     constexpr static int MIN_RANDOM_PLIES =     8;   // borne basse du tirage [MIN,MAX] par partie
     constexpr static int MAX_RANDOM_PLIES =     9;   // borne haute : 1 ply de plus alterne le camp du 1er coup réel
-    constexpr static int RANDOM_SEE       =  -200;   // seuil SEE des coups aléatoires (comme Avalanche, pawnocchio)
+    constexpr static int RANDOM_SEE       =  -200;   // seuil SEE des coups aléatoires
     constexpr static int MAX_RANDOM_SCORE =  1000;   // score maximum accepté pour la position résultant
     constexpr static int MAX_RANDOM_DEPTH =     5;   // profondeur maximum pour la recherche
 
@@ -44,14 +44,14 @@ private:
     constexpr static int LOW_SCORE        =   10;   // score maximum pour compter la position comme annulante
     constexpr static int MIN_WIN_COUNT    =    5;   // nombre minimum de positions gagnantes pour adjuger la partie comme gagnée
     constexpr static int MIN_DRAW_COUNT   =   10;   // nombre minimum de positions nulles    pour adjuger la partie comme nulle
-    constexpr static int MIN_DRAW_PLY     =   50;   // pas de nulle adjugée avant ce demi-coup (Avalanche, pawnocchio)
+    constexpr static int MIN_DRAW_PLY     =   50;   // pas de nulle adjugée avant ce demi-coup
     constexpr static int MAX_GAME_PLIES   = 1000;   // garde-fou ; la règle des 50 coups arrête bien avant
 
     // HARD_NODE_LIMIT est juste là pour empécher une explosion de la recherche
     constexpr static int HARD_NODE_LIMIT  =   100'000;   // 20 x SOFT_NODE_LIMIT
     constexpr static int SOFT_NODE_LIMIT  =     5'000;
 
-    // TT du datagen, une par camp : 16 Mo (comme pawnocchio) ; 4 Mo donnent le même débit
+    // TT du datagen, une par camp : 16 Mo ; 4 Mo donnent le même débit
     constexpr static int DATAGEN_HASH_SIZE = 16;
 
     constexpr static U08 WDL_WIN[N_COLORS] = {2, 0};   // résultat du point de vue des Blancs : 2 gain, 1 nulle, 0 perte
